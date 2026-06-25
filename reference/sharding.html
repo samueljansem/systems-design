@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Reference · Sharding &amp; Consistent Hashing</title>
+<link rel="stylesheet" href="../assets/styles.css">
+<style>
+  body { font-size: 17px; }
+  .key { font-family: ui-monospace, Menlo, monospace; font-size: 0.82rem; background: var(--code-bg); padding: 0.5rem 0.7rem; border-radius: 4px; margin: 0.3rem 0; }
+</style>
+</head>
+<body>
+
+<header class="masthead">
+  <p class="eyebrow">Reference · Quick sheet</p>
+  <h1>Sharding &amp; Consistent Hashing</h1>
+  <p class="subtitle">Split different data across nodes. Spread evenly; rebalance cheaply.</p>
+</header>
+
+<div class="wrap">
+
+  <p class="note">Memory hook: <strong>sharding = splits</strong> (scales writes + storage). <strong>Replication = copies</strong> (scales reads). The whole game: an even spread (no hot spots) + cheap rebalancing (consistent hashing).</p>
+
+  <h2>Partition strategies</h2>
+  <table>
+    <tr><th></th><th>Range</th><th>Hash</th></tr>
+    <tr><td><strong>How</strong></td><td>contiguous key ranges</td><td>hash(key) decides shard</td></tr>
+    <tr><td><strong>Range scans</strong></td><td class="read-cell">efficient</td><td class="write-cell">hit every shard</td></tr>
+    <tr><td><strong>Even load</strong></td><td class="write-cell">skews (sequential keys)</td><td class="read-cell">spreads evenly</td></tr>
+  </table>
+
+  <h2>Hot spots (skew) &amp; fixes</h2>
+  <ul>
+    <li><strong>Hot spot</strong> = one shard with disproportionate load.</li>
+    <li><strong>Causes</strong>: sequential keys (timestamp/auto-id), low-cardinality key, a single hot key (celebrity).</li>
+    <li><strong>Fixes</strong>: hash the key · pick high-cardinality key · append a random suffix to a known hot key (reads then fan out).</li>
+  </ul>
+
+  <h2>The rebalancing problem</h2>
+  <div class="key">shard = hash(key) % N   →   change N ⇒ ≈ ALL keys remap (3→4 nodes ≈ 75% move)</div>
+  <p>Mass data migration + cache-miss stampede. Don’t shard this way.</p>
+
+  <h2>Consistent hashing</h2>
+  <ul>
+    <li>Map <strong>keys AND nodes</strong> onto one ring; a key → the <strong>first node clockwise</strong>.</li>
+    <li>Add/remove a node ⇒ only that node’s arc moves ≈ <strong>1/N</strong> of keys; the rest stay.</li>
+    <li><strong>Virtual nodes</strong>: place each physical node at many ring positions ⇒ even spread.</li>
+    <li>Used by <strong>Cassandra, DynamoDB, CDNs</strong>.</li>
+  </ul>
+
+  <h2>Choosing a shard key</h2>
+  <ul>
+    <li><strong>High cardinality</strong> + <strong>even access</strong> + <strong>query locality</strong> (read-together data on one shard).</li>
+    <li>Avoid: sequential timestamps, single low-cardinality column.</li>
+    <li>Cross-shard joins / transactions are expensive — design the key to avoid them.</li>
+  </ul>
+
+  <p class="note"><strong>Hashing’s job here</strong> = <em>distribute</em> a key across nodes (deterministic spread). Not the same as Lesson 5’s <em>generating</em> an id. Same tool, different purpose. See <a href="hashing-encoding-random.html">Hashing/Encoding/Random</a>.</p>
+
+  <p class="cite">Sources: Kleppmann <em>DDIA</em> ch.6 (<a href="https://notes.shichao.io/dda/ch6/">notes</a>); <a href="https://www.hellointerview.com/learn/system-design/core-concepts/consistent-hashing">Hello Interview</a>; <a href="https://bytebytego.com/courses/system-design-interview/design-consistent-hashing">ByteByteGo</a>.</p>
+
+  <p><a href="../lessons/0006-sharding.html">← Back to Lesson 6</a> · <a href="replication.html">Replication</a> · <a href="scaling-ladder.html">Scaling Ladder</a></p>
+
+</div>
+</body>
+</html>

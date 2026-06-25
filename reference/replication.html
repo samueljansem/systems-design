@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Reference · Replication &amp; Consistency</title>
+<link rel="stylesheet" href="../assets/styles.css">
+<style>
+  body { font-size: 17px; }
+  .twocol { display: grid; grid-template-columns: 1fr 1fr; gap: 1.2rem; margin: 1rem 0; }
+  .twocol .col { border: 1px solid var(--rule); border-radius: 4px; padding: 0.8rem 1rem; }
+  .twocol h3 { margin-top: 0; }
+  @media (max-width: 540px){ .twocol { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+
+<header class="masthead">
+  <p class="eyebrow">Reference · Quick sheet</p>
+  <h1>Replication &amp; Consistency</h1>
+  <p class="subtitle">Copies of the same data on many nodes. Reads scale; the copies lag.</p>
+</header>
+
+<div class="wrap">
+
+  <p class="note">Memory hook: <strong>replication = copies</strong> (scales reads + redundancy). <strong>Sharding = splits</strong> (scales writes). Orthogonal; real systems do both. Default model: <strong>single-leader</strong>.</p>
+
+  <h2>Single-leader model</h2>
+  <ul>
+    <li><strong>Leader (primary):</strong> the one node that accepts <strong>writes</strong>.</li>
+    <li><strong>Followers (replicas):</strong> apply the leader’s <strong>replication log</strong>, serve <strong>reads</strong>, stand by for promotion.</li>
+    <li><strong>Replication lag:</strong> the delay before a write shows up on a follower — the source of every anomaly below.</li>
+  </ul>
+
+  <h2>Sync vs async</h2>
+  <table>
+    <tr><th>Mode</th><th>Behaviour</th><th>Catch</th></tr>
+    <tr><td><strong>Async</strong> (default)</td><td>Ack client now; copy in background.</td><td class="write-cell">Fast; acked writes can be lost on failover.</td></tr>
+    <tr><td><strong>Sync</strong></td><td>Wait for a follower to confirm, then ack.</td><td>Durable; one slow follower blocks all writes.</td></tr>
+    <tr><td><strong>Semi-sync</strong></td><td>One follower sync, the rest async.</td><td class="read-cell">The practical compromise.</td></tr>
+  </table>
+
+  <h2>The three lag anomalies</h2>
+  <table>
+    <tr><th>Anomaly</th><th>Symptom</th><th>Fix</th></tr>
+    <tr>
+      <td><strong>Read-your-writes</strong></td>
+      <td>Can’t see your own just-made write.</td>
+      <td>Read own data from the leader (or briefly after writing).</td>
+    </tr>
+    <tr>
+      <td><strong>Monotonic reads</strong></td>
+      <td>Data moves backward in time on refresh.</td>
+      <td>Pin a user to one replica (hash <code>userID</code>).</td>
+    </tr>
+    <tr>
+      <td><strong>Consistent prefix</strong></td>
+      <td>See effect before cause (causal order broken).</td>
+      <td>Route related writes through one partition; causal tracking.</td>
+    </tr>
+  </table>
+
+  <h2>Failover (leader dies)</h2>
+  <p>Promote a follower → redirect writes. Two dangers:</p>
+  <ul>
+    <li><strong>Lost writes</strong> — async writes not yet shipped vanish.</li>
+    <li><strong>Split brain</strong> — two leaders both accept writes. Prevent with <strong>majority quorum</strong> election + <strong>epoch/generation number</strong> (followers reject the stale leader).</li>
+  </ul>
+
+  <h2>Topologies (the map)</h2>
+  <div class="twocol">
+    <div class="col">
+      <h3>Single-leader</h3>
+      <p>One writer, many readers. Simple; the interview default. Limit: write throughput capped at one node, and a single write region.</p>
+    </div>
+    <div class="col">
+      <h3>Multi-leader / Leaderless</h3>
+      <p><strong>Multi-leader:</strong> writers in several regions → write conflicts to resolve. <strong>Leaderless</strong> (Dynamo, Cassandra): quorum reads/writes (R + W &gt; N). → Multi-region lesson.</p>
+    </div>
+  </div>
+
+  <p class="cite">Source: Kleppmann, <em>Designing Data-Intensive Applications</em>, ch. 5 (<a href="https://www.oreilly.com/library/view/designing-data-intensive-applications/9781491903063/">O'Reilly</a>); free notes via <a href="https://timilearning.com/posts/ddia/part-two/chapter-5/">timilearning</a>.</p>
+
+  <p><a href="../lessons/0003-replication.html">← Back to Lesson 3</a> · <a href="caching-patterns.html">Caching sheet</a> · <a href="scaling-ladder.html">Scaling Ladder sheet</a></p>
+
+</div>
+</body>
+</html>

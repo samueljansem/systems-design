@@ -1,0 +1,230 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lesson 6 · Sharding &amp; Consistent Hashing</title>
+<link rel="stylesheet" href="../assets/styles.css">
+</head>
+<body>
+
+<header class="masthead">
+  <p class="eyebrow">Lesson 6 · Systems Design for Interviews</p>
+  <h1>Sharding</h1>
+  <p class="subtitle">Splitting writes across nodes — without reshuffling everything when nodes change.</p>
+</header>
+
+<main class="wrap">
+
+  <div class="mission">
+    <span class="label">Why this, now</span>
+    Sharding is the big <em>“writes are cured by splits”</em> move — the one you deliberately <a href="0004-url-shortener.html">chose <em>not</em> to need</a> at 3 writes/s. Now learn how it actually works and the threshold where you’d reach for it, so when an interviewer 100×’s your traffic you can shard with confidence. Bonus: <strong>hashing returns here</strong> — doing a completely different job than in <a href="0005-hashing-encoding-random.html">Lesson 5</a>.
+  </div>
+
+  <div class="win">
+    <span class="label">Your win today</span>
+    You can explain <strong>range vs hash partitioning</strong>, name a <strong>hot spot</strong> and how to kill it, say why <code>hash(key) % N</code> is a trap, and sketch the <strong>consistent-hashing ring</strong> (with virtual nodes) from memory.
+  </div>
+
+  <h2>What sharding is (and isn’t)</h2>
+  <p>
+    <strong>Sharding</strong> = splitting <em>different</em> rows across multiple database nodes by a <strong>shard key</strong>, so each node holds a slice. It scales <strong>writes and storage</strong> past a single machine. Contrast <a href="0003-replication.html">replication</a>, which puts <em>copies</em> of the <em>same</em> data on many nodes (scales reads + redundancy). <strong>Copies vs splits</strong> — orthogonal, and real systems do both. <span class="cite">(<a href="https://notes.shichao.io/dda/ch6/">DDIA ch.6</a>)</span>
+  </p>
+
+  <h2>Two ways to split</h2>
+  <table>
+    <tr><th>Strategy</th><th>How</th><th>Win / Watch out</th></tr>
+    <tr>
+      <td><strong>Range</strong></td>
+      <td>Partition by contiguous key ranges (A–F, G–M…; or by date).</td>
+      <td class="read-cell">✓ Efficient range scans &amp; time queries.<br><span class="write-cell">✗ Sequential keys (timestamps, auto-IDs) pile onto one shard → hot spot.</span></td>
+    </tr>
+    <tr>
+      <td><strong>Hash</strong></td>
+      <td>Hash the key; the hash decides the shard.</td>
+      <td class="read-cell">✓ Spreads load evenly, kills most hot spots.<br><span class="write-cell">✗ Range scans now hit every shard.</span></td>
+    </tr>
+  </table>
+
+  <div class="note">
+    <strong>Hashing again? Yes — but a different job.</strong> In <a href="0005-hashing-encoding-random.html">Lesson 5</a>, hashing <em>generated</em> an id from input. Here it <em>distributes</em> an existing key across nodes. Same operation (deterministic, spreads inputs uniformly) — different purpose. Encoding and random aren’t involved this time.
+  </div>
+
+  <h2>The enemy: hot spots</h2>
+  <p>If one shard takes disproportionately more load than the others, that’s a <strong>hot spot</strong> (the data is <strong>skewed</strong>). Hashing fixes <em>most</em> skew — but not when a single key is hot (a celebrity user, a viral link): every request for that exact key hashes to the same shard. <span class="cite">(<a href="https://xgwang.me/posts/ddia-6-partitioning/">DDIA</a>)</span> Fixes:</p>
+  <ul>
+    <li><strong>Pick a high-cardinality key</strong> with even access (not <code>country</code>, not a single sequential counter).</li>
+    <li><strong>Hash the key</strong> to scatter sequential values.</li>
+    <li><strong>Add a random suffix</strong> to a known hot key (split <code>celebrity_id</code> into <code>celebrity_id#00…99</code>), at the cost of reads now fanning out to those buckets.</li>
+  </ul>
+
+  <h2>Why <code>hash(key) % N</code> is a trap</h2>
+  <p>
+    The naive way to pick a shard: <code>shard = hash(key) % N</code> for <code>N</code> nodes. It spreads evenly — until <code>N</code> changes. Add one node (3 → 4) and the modulus shifts, so <strong>~75% of keys remap</strong> to a different node: mass data migration, and in a cache cluster a <a href="0002-caching.html">stampede</a> of misses. <span class="cite">(<a href="https://www.hellointerview.com/learn/system-design/core-concepts/consistent-hashing">Hello Interview</a>)</span>
+  </p>
+
+  <h2>The fix: consistent hashing</h2>
+  <p>Map <strong>both keys and nodes onto one hash ring</strong>. A key is owned by the <strong>first node clockwise</strong> from it. Add or remove a node and <strong>only the keys in that node’s arc move</strong> — about <strong>1/N</strong> of them — instead of nearly all.</p>
+
+  <figure>
+    <svg viewBox="0 0 680 430" role="img" aria-label="A consistent hashing ring with nodes N0, N1, N2 placed around a circle and keys mapped to the next node clockwise. Adding a new node N3 on the upper-left arc moves only the keys in that arc, roughly one over N of them, not the whole keyspace.">
+      <defs>
+        <style>
+          .ring { fill: none; stroke: #c9c8ba; stroke-width: 2; }
+          .arc  { fill: none; stroke: #9a2c1d; stroke-width: 7; opacity: 0.55; }
+          .node { fill: #244a7a; }
+          .nodenew { fill: #9a2c1d; }
+          .key  { fill: #1f6f54; }
+          .nlbl { font-family: ui-monospace, Menlo, monospace; font-size: 13px; font-weight: 700; fill: #244a7a; }
+          .nlblnew { font-family: ui-monospace, Menlo, monospace; font-size: 12px; font-weight: 700; fill: #9a2c1d; }
+          .klbl { font-family: ui-monospace, Menlo, monospace; font-size: 11px; fill: #1f6f54; }
+          .tx   { font-family: ui-monospace, Menlo, monospace; font-size: 12px; fill: #141414; }
+          .tx-sm{ font-family: ui-monospace, Menlo, monospace; font-size: 11px; fill: #6b6b6b; }
+          .tx-hd{ font-family: ui-monospace, Menlo, monospace; font-size: 12px; font-weight: 700; }
+        </style>
+      </defs>
+
+      <!-- ring -->
+      <circle class="ring" cx="240" cy="225" r="145"></circle>
+
+      <!-- highlighted arc N2 -> N3 (the slice that moves) -->
+      <path class="arc" d="M 114,298 A 145,145 0 0 1 114,152"></path>
+
+      <!-- clockwise hint -->
+      <path d="M 300,86 A 145,145 0 0 1 330,103" fill="none" stroke="#6b6b6b" stroke-width="1.4" marker-end="url(#cw)"></path>
+      <defs><marker id="cw" markerWidth="8" markerHeight="8" refX="6" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8 z" fill="#6b6b6b"></path></marker></defs>
+      <text class="tx-sm" x="300" y="74">clockwise</text>
+
+      <!-- nodes -->
+      <circle class="node" cx="240" cy="80" r="8"></circle>
+      <text class="nlbl" x="228" y="66">N0</text>
+      <circle class="node" cx="366" cy="298" r="8"></circle>
+      <text class="nlbl" x="380" y="312">N1</text>
+      <circle class="node" cx="114" cy="298" r="8"></circle>
+      <text class="nlbl" x="86" y="312">N2</text>
+      <circle class="nodenew" cx="114" cy="152" r="8"></circle>
+      <text class="nlblnew" x="40" y="150">N3 (new)</text>
+
+      <!-- keys -->
+      <circle class="key" cx="351" cy="132" r="4.5"></circle>
+      <text class="klbl" x="360" y="128">kA → N1</text>
+      <circle class="key" cx="240" cy="370" r="4.5"></circle>
+      <text class="klbl" x="250" y="385">kB → N1</text>
+      <circle class="key" cx="97" cy="200" r="4.5"></circle>
+      <text class="klbl" x="40" y="196" fill="#9a2c1d">kC → N3</text>
+
+      <!-- side notes -->
+      <text class="tx-hd" x="440" y="96" fill="#9a2c1d">Add a node</text>
+      <text class="tx" x="440" y="118">• only the red arc moves to N3</text>
+      <text class="tx" x="440" y="138">  (≈ 1/N of all keys)</text>
+      <text class="tx" x="440" y="158">• every other key stays put</text>
+
+      <text class="tx-hd" x="440" y="196" fill="#244a7a">vs  hash(key) % N</text>
+      <text class="tx" x="440" y="218">• change N ⇒ ≈ all keys remap</text>
+      <text class="tx" x="440" y="238">  (3→4 nodes ≈ 75% move)</text>
+
+      <text class="tx-hd" x="440" y="276">Virtual nodes</text>
+      <text class="tx" x="440" y="298">• place each node many times</text>
+      <text class="tx" x="440" y="318">  on the ring ⇒ even spread</text>
+
+      <text class="tx-sm" x="440" y="356">used by Cassandra, DynamoDB,</text>
+      <text class="tx-sm" x="440" y="372">and CDNs for placement</text>
+    </svg>
+    <figcaption>Each key belongs to the next node clockwise. Adding <span style="color:#9a2c1d">N3</span> only re-homes the keys in its arc (here, <span style="color:#9a2c1d">kC</span>) — the rest never move.</figcaption>
+  </figure>
+
+  <p><strong>Virtual nodes</strong> finish the job: if each node sits at just one ring position, luck can hand one node a huge arc. So place each physical node at <em>many</em> positions (A-1…A-100) — load averages out evenly. This is how <strong>Cassandra</strong> and <strong>DynamoDB</strong> place data. <span class="cite">(<a href="https://bytebytego.com/courses/system-design-interview/design-consistent-hashing">ByteByteGo</a>)</span></p>
+
+  <h2>The hard parts (say these unprompted)</h2>
+  <ul>
+    <li><strong>Re-sharding is painful</strong> — moving live data, dual-writing during migration. Consistent hashing shrinks it; it doesn’t erase it.</li>
+    <li><strong>Cross-shard queries &amp; joins</strong> are expensive (fan-out) — and cross-shard transactions worse. <strong>Choose a shard key for query locality</strong>: keep data you read together on one shard.</li>
+    <li><strong>Good shard key</strong> = high cardinality + even access + matches your dominant query. (A <code>user_id</code> often beats a timestamp.)</li>
+  </ul>
+
+  <!-- ===================== QUIZ ===================== -->
+  <div class="quiz" data-quiz></div>
+  <script src="../assets/quiz.js"></script>
+  <script>
+    Quiz.render(document.currentScript.previousElementSibling, {
+      title: "Shard it from memory",
+      questions: [
+        {
+          prompt: "Range partitioning vs hash partitioning — the core tradeoff is…",
+          options: [
+            { text: "range enables scans but risks hot spots", correct: true },
+            { text: "hash enables scans but risks hot spots", correct: false },
+            { text: "range spreads load but blocks all writes", correct: false },
+            { text: "hash preserves key order but loses redundancy", correct: false }
+          ],
+          explain: "Range keeps keys ordered (great for scans) but skews — sequential keys land on one shard. Hashing spreads load evenly but destroys ordering, so range scans hit every shard."
+        },
+        {
+          prompt: "A 'hot spot' (hot shard) is…",
+          options: [
+            { text: "one shard taking disproportionately more load", correct: true },
+            { text: "a shard holding the full replica", correct: false },
+            { text: "a shard that has failed over", correct: false },
+            { text: "a cache key that just expired", correct: false }
+          ],
+          explain: "A hot spot is a shard with disproportionate load — the result of skew. A single hot key (a celebrity) can cause one even with hashing, since identical keys hash to the same shard."
+        },
+        {
+          prompt: "Why is `shard = hash(key) % N` a problem when you add a node?",
+          options: [
+            { text: "almost every key remaps to another node", correct: true },
+            { text: "the hash function stops being deterministic anymore", correct: false },
+            { text: "keys can no longer be hashed cleanly", correct: false },
+            { text: "every shard immediately loses its replicas too", correct: false }
+          ],
+          explain: "Changing N changes the modulus, so nearly all keys map to a different node — going 3→4 nodes moves ~75%. That's mass data migration (and a cache-miss stampede)."
+        },
+        {
+          prompt: "Consistent hashing's main win over modulo hashing is that adding a node…",
+          options: [
+            { text: "moves only about one-Nth of keys", correct: true },
+            { text: "moves nearly every key elsewhere again", correct: false },
+            { text: "requires rehashing the entire keyspace twice", correct: false },
+            { text: "eliminates the need for any replicas", correct: false }
+          ],
+          explain: "On the ring, a new node only takes over its own arc — about 1/N of keys — so the other ~(N-1)/N stay exactly where they were. With 100 nodes, adding one moves ~1%."
+        },
+        {
+          prompt: "What makes a good shard key?",
+          options: [
+            { text: "high cardinality with an even access distribution", correct: true },
+            { text: "low cardinality so all ranges stay together", correct: false },
+            { text: "a sequential timestamp for easy global ordering", correct: false },
+            { text: "the same value for every single row", correct: false }
+          ],
+          explain: "High cardinality + even access spreads load and avoids hot spots. Low cardinality, a single value, or a sequential timestamp all funnel load onto one shard."
+        }
+      ]
+    });
+  </script>
+
+  <h2>Read this next (primary source)</h2>
+  <p>
+    For partitioning fundamentals, <strong>Kleppmann, <em>DDIA</em>, Chapter 6 — “Partitioning”</strong> (<a href="https://notes.shichao.io/dda/ch6/">free notes</a>) is the authority on range/hash and skew.
+    For the ring specifically, <strong>Hello Interview — “Consistent Hashing”</strong> (<a href="https://www.hellointerview.com/learn/system-design/core-concepts/consistent-hashing">read it →</a>) is the tightest interview treatment.
+  </p>
+
+  <div class="ask">
+    <span class="label">I’m your teacher — ask me.</span>
+    Want to take the URL shortener to web-scale and actually <strong>apply</strong> sharding + consistent hashing to it? Or go deeper on virtual nodes, re-sharding migrations, or how DynamoDB/Cassandra use this? Ask away.
+  </div>
+
+</main>
+
+<footer class="lesson-foot wrap">
+  <div class="foot-links">
+    <a href="../reference/sharding.html">📄 Reference: Sharding &amp; Consistent Hashing</a>
+    <a href="../reference/replication.html">📄 Replication</a>
+    <a href="0005-hashing-encoding-random.html">← Lesson 5</a>
+    <a href="https://www.hellointerview.com/learn/system-design/core-concepts/consistent-hashing">↗ Primary source</a>
+  </div>
+  <p class="cite">Up next: <strong>Back-of-envelope estimation</strong> drill, or the <strong>interview delivery framework</strong> that ties every lesson together. Sources: DDIA ch.6, Hello Interview, ByteByteGo.</p>
+</footer>
+
+</body>
+</html>

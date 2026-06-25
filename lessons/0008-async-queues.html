@@ -1,0 +1,199 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lesson 8 · Async &amp; Message Queues</title>
+<link rel="stylesheet" href="../assets/styles.css">
+</head>
+<body>
+
+<header class="masthead">
+  <p class="eyebrow">Lesson 8 · Systems Design for Interviews</p>
+  <h1>Async &amp; Message Queues</h1>
+  <p class="subtitle">Get slow work off the request path — and own the duplicates that creates.</p>
+</header>
+
+<main class="wrap">
+
+  <div class="mission">
+    <span class="label">Why this, now</span>
+    In the <a href="0004-url-shortener.html">URL shortener</a> you put click-analytics on a queue so it <em>never blocks a redirect</em>. That instinct — “slow or spiky work goes async” — is the last big <em>“writes are cured by splits”</em> tool. Interviewers then probe one thing: <strong>what happens when a message is delivered twice?</strong>
+  </div>
+
+  <div class="win">
+    <span class="label">Your win today</span>
+    You can justify putting a queue between two services, name the <strong>three delivery guarantees</strong>, explain why <strong>at-least-once + idempotency</strong> is the real-world answer, and handle <strong>back-pressure</strong>.
+  </div>
+
+  <h2>What a queue buys you</h2>
+  <p>A message queue sits between a <strong>producer</strong> and <strong>consumers</strong> and gives you three things <span class="cite">(<a href="https://codefarm.in/guides/system-design/02-core-building-blocks/message-queues">ref</a>)</span>:</p>
+  <ul>
+    <li><strong>Decoupling</strong> — the producer doesn’t wait for the work; it just enqueues and returns.</li>
+    <li><strong>Load leveling</strong> — a traffic spike fills the queue instead of crushing the database; consumers drain it at their own pace.</li>
+    <li><strong>Fault tolerance</strong> — if a consumer dies, the message waits; work resumes when it’s back.</li>
+  </ul>
+
+  <figure>
+    <svg viewBox="0 0 760 280" role="img" aria-label="A producer enqueues messages into a queue; multiple worker consumers pull from it. At-least-once delivery means consumers must be idempotent. If producers outpace consumers the queue grows, which is back-pressure.">
+      <defs>
+        <marker id="ah" markerWidth="9" markerHeight="9" refX="7.5" refY="4" orient="auto">
+          <path d="M0,0 L9,4 L0,8 z" fill="#666"></path>
+        </marker>
+        <style>
+          .b { rx:6; ry:6; stroke-width:1.5; }
+          .neutral { fill:#eef0f5; stroke:#244a7a; }
+          .read { fill:#e7f3ec; stroke:#1f6f54; }
+          .write { fill:#f7e9e7; stroke:#9a2c1d; }
+          .msg { fill:#fff; stroke:#244a7a; }
+          .lbl { font-family: ui-monospace, Menlo, monospace; font-size:12px; fill:#141414; text-anchor:middle; }
+          .sub { font-family: ui-monospace, Menlo, monospace; font-size:9.5px; fill:#6b6b6b; text-anchor:middle; }
+          .edge { stroke:#666; stroke-width:1.7; fill:none; marker-end:url(#ah); }
+          .alabel { font-family: ui-monospace, Menlo, monospace; font-size:10.5px; }
+        </style>
+      </defs>
+
+      <!-- producer -->
+      <rect class="b write" x="24" y="100" width="150" height="64"></rect>
+      <text class="lbl" x="99" y="128">Producer</text>
+      <text class="sub" x="99" y="145">enqueue &amp; return</text>
+
+      <!-- queue -->
+      <rect class="b neutral" x="270" y="96" width="220" height="72" fill="#f3f2e9"></rect>
+      <text class="sub" x="380" y="90">QUEUE · Kafka / SQS</text>
+      <rect class="msg" x="284" y="116" width="26" height="34"></rect>
+      <rect class="msg" x="316" y="116" width="26" height="34"></rect>
+      <rect class="msg" x="348" y="116" width="26" height="34"></rect>
+      <rect class="msg" x="380" y="116" width="26" height="34"></rect>
+      <rect class="msg" x="412" y="116" width="26" height="34"></rect>
+      <rect class="msg" x="444" y="116" width="26" height="34"></rect>
+
+      <!-- workers -->
+      <rect class="b read" x="588" y="54" width="150" height="42"></rect>
+      <text class="lbl" x="663" y="80">Worker</text>
+      <rect class="b read" x="588" y="112" width="150" height="42"></rect>
+      <text class="lbl" x="663" y="138">Worker</text>
+      <rect class="b read" x="588" y="170" width="150" height="42"></rect>
+      <text class="lbl" x="663" y="196">Worker</text>
+
+      <!-- edges -->
+      <path class="edge" d="M174,132 L270,132"></path>
+      <text class="alabel" x="222" y="124" fill="#9a2c1d">produce</text>
+      <path class="edge" d="M490,128 L588,75"></path>
+      <path class="edge" d="M490,132 L588,133"></path>
+      <path class="edge" d="M490,136 L588,191"></path>
+      <text class="alabel" x="512" y="116" fill="#1f6f54">consume (pull)</text>
+
+      <text class="alabel" x="380" y="206" fill="#9a2c1d" text-anchor="middle">producers &gt; consumers ⇒ queue grows = BACK-PRESSURE</text>
+      <text class="sub" x="380" y="224">fix: bound length · alert on lag · scale workers</text>
+      <text class="alabel" x="663" y="240" fill="#244a7a" text-anchor="middle">at-least-once ⇒ workers must be idempotent</text>
+    </svg>
+    <figcaption>Producer returns immediately; workers drain the queue independently and scale out. The queue absorbs spikes — but redelivery is a fact of life.</figcaption>
+  </figure>
+
+  <h2>Delivery guarantees — the interview’s favourite</h2>
+  <table>
+    <tr><th>Guarantee</th><th>Means</th><th>Cost</th></tr>
+    <tr><td><strong>At-most-once</strong></td><td>Deliver 0 or 1 times.</td><td class="write-cell">Fast, but messages can be lost.</td></tr>
+    <tr><td class="read-cell"><strong>At-least-once</strong> <small>(default)</small></td><td>Deliver 1+ times; may duplicate.</td><td>Reliable, but consumers must be <strong>idempotent</strong>.</td></tr>
+    <tr><td><strong>Exactly-once</strong></td><td>Deliver precisely once.</td><td>A myth at the network layer — expensive to approximate.</td></tr>
+  </table>
+  <p class="note"><strong>The real answer:</strong> “exactly-once” in production = <strong>at-least-once delivery + idempotent consumers</strong> (“effectively once”). Saying this is a strong signal. <span class="cite">(<a href="https://www.designgurus.io/answers/detail/how-to-design-a-message-queue-for-system-design-interviews">DesignGuru</a>)</span></p>
+
+  <h3>Idempotency, concretely</h3>
+  <p>An <strong>idempotent</strong> consumer produces the same result whether it sees a message once or five times. Implement it with an <strong>idempotency key</strong>: record the message ID you processed; on a duplicate, skip. (E.g. “charge order #123” must not double-charge.)</p>
+
+  <h2>Kafka vs SQS (name the fit)</h2>
+  <table>
+    <tr><th>Kafka</th><th>SQS</th></tr>
+    <tr>
+      <td>High-throughput <strong>log</strong>; ordered per partition; <strong>replayable</strong>. More ops to run.</td>
+      <td>Fully managed, <strong>infinite scale</strong>, zero ops; weaker ordering (FIFO queues add it).</td>
+    </tr>
+  </table>
+  <p class="note">Rule of thumb: <strong>event streaming / replay / ordering</strong> → Kafka. <strong>Simple decoupled tasks, no ops budget</strong> → SQS. <span class="cite">(<a href="https://www.datacamp.com/blog/kafka-vs-sqs">comparison</a>)</span></p>
+
+  <!-- ===================== QUIZ ===================== -->
+  <div class="quiz" data-quiz></div>
+  <script src="../assets/quiz.js"></script>
+  <script>
+    Quiz.render(document.currentScript.previousElementSibling, {
+      title: "Queue it from memory",
+      questions: [
+        {
+          prompt: "The primary reason to put a message queue between two services is to…",
+          options: [
+            { text: "decouple them and absorb traffic spikes", correct: true },
+            { text: "encrypt all traffic between the services", correct: false },
+            { text: "make every call strongly consistent immediately", correct: false },
+            { text: "shard the database across more nodes", correct: false }
+          ],
+          explain: "A queue decouples producer from consumer (temporal decoupling) and levels load — spikes fill the queue instead of crushing downstream. Encryption, consistency, and sharding are unrelated."
+        },
+        {
+          prompt: "Most production queues default to which delivery guarantee?",
+          options: [
+            { text: "At-least-once — so consumers must be idempotent", correct: true },
+            { text: "At-most-once — so messages may be lost", correct: false },
+            { text: "Exactly-once — guaranteed by the network layer", correct: false },
+            { text: "Ordered-once — preserving global message ordering always", correct: false }
+          ],
+          explain: "At-least-once is the safe default: never lose a message, but accept possible duplicates — which is why consumers must be idempotent. True network-level exactly-once doesn't exist."
+        },
+        {
+          prompt: "An idempotent consumer is one where…",
+          options: [
+            { text: "processing a message twice has one effect", correct: true },
+            { text: "messages are always processed in strict order", correct: false },
+            { text: "the queue never delivers any message duplicates", correct: false },
+            { text: "each consumer reads from its own queue", correct: false }
+          ],
+          explain: "Idempotent = processing the same message N times yields the same result as once (track processed IDs and skip duplicates). It's the antidote to at-least-once delivery."
+        },
+        {
+          prompt: "Producers outpacing consumers makes the queue grow unbounded — the standard responses are…",
+          options: [
+            { text: "bound length, alert on lag, scale consumers", correct: true },
+            { text: "drop the queue and call services directly", correct: false },
+            { text: "switch the consumers to synchronous blocking calls", correct: false },
+            { text: "shard the producers across many more nodes", correct: false }
+          ],
+          explain: "That's back-pressure. Cap the queue length, alert on consumer lag, and scale consumers (or shed/throttle producers). Removing the queue throws away the decoupling you wanted."
+        },
+        {
+          prompt: "In practice, 'exactly-once' processing is achieved by…",
+          options: [
+            { text: "at-least-once delivery plus idempotent consumers", correct: true },
+            { text: "a true exactly-once network protocol", correct: false },
+            { text: "at-most-once delivery plus retry loops", correct: false },
+            { text: "synchronous writes plus two-phase commit", correct: false }
+          ],
+          explain: "Networks can't truly deliver exactly once. The production pattern is at-least-once + idempotency, sometimes called 'effectively once.'"
+        }
+      ]
+    });
+  </script>
+
+  <h2>Read this next (primary source)</h2>
+  <p>
+    <strong>DesignGuru — “How to Design a Message Queue for System Design Interviews”</strong> (<a href="https://www.designgurus.io/answers/detail/how-to-design-a-message-queue-for-system-design-interviews">read it →</a>) covers guarantees, idempotency, and back-pressure exactly as interviewers probe them.
+  </p>
+
+  <div class="ask">
+    <span class="label">I’m your teacher — ask me.</span>
+    Want a scenario — “your payment webhook fires twice; design so the customer isn’t charged twice” — and we work the idempotency out together? Or Kafka vs SQS for a specific design? Ask.
+  </div>
+
+</main>
+
+<footer class="lesson-foot wrap">
+  <div class="foot-links">
+    <a href="../reference/async-queues.html">📄 Reference: Async &amp; Queues</a>
+    <a href="0007-estimation.html">← Lesson 7</a>
+    <a href="https://www.designgurus.io/answers/detail/how-to-design-a-message-queue-for-system-design-interviews">↗ Primary source</a>
+  </div>
+  <p class="cite">Up next (Lesson 9): <strong>Multi-region &amp; consistency</strong> — going global, and the consistency you trade for it. Sources: DesignGuru, DataCamp (Kafka vs SQS), DDIA ch. 11.</p>
+</footer>
+
+</body>
+</html>

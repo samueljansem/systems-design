@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Reference · URL Shortener Design</title>
+<link rel="stylesheet" href="../assets/styles.css">
+<style>
+  body { font-size: 17px; }
+  .twocol { display: grid; grid-template-columns: 1fr 1fr; gap: 1.2rem; margin: 1rem 0; }
+  .twocol .col { border: 1px solid var(--rule); border-radius: 4px; padding: 0.8rem 1rem; }
+  .twocol h3 { margin-top: 0; }
+  @media (max-width: 540px){ .twocol { grid-template-columns: 1fr; } }
+  .flow { font-family: ui-monospace, Menlo, monospace; font-size: 0.82rem; background: var(--code-bg); padding: 0.5rem 0.7rem; border-radius: 4px; margin: 0.3rem 0; }
+</style>
+</head>
+<body>
+
+<header class="masthead">
+  <p class="eyebrow">Reference · Case-study sheet</p>
+  <h1>URL Shortener</h1>
+  <p class="subtitle">The canonical read-heavy design, at a glance. Drive it top to bottom.</p>
+</header>
+
+<div class="wrap">
+
+  <h2>Drive it in this order</h2>
+  <ol>
+    <li><strong>Requirements</strong> — shorten, redirect, unique keys; HA, durable, low-latency, read-heavy, any browser.</li>
+    <li><strong>Estimate</strong> — convert /min → rps, find the read:write ratio, size storage. Then <strong>right-size to the numbers</strong>: small load (e.g. ~83 rps, ~3 wps) ⇒ single replicated DB + counter keys; reach for sharding/KGS only past single-node limits. (base62⁶ ≈ 56.8B, base62⁷ ≈ 3.5T keys.)</li>
+    <li><strong>Key generation</strong> — the crux (below).</li>
+    <li><strong>API + data</strong> — 2 endpoints; NoSQL KV, sharded by key, replicated.</li>
+    <li><strong>Architecture</strong> — split read/write microservices; cache + replicas; async analytics.</li>
+    <li><strong>Redirect</strong> — 301 vs 302 tradeoff.</li>
+  </ol>
+
+  <h2>Key generation (pick one, defend it)</h2>
+  <table>
+    <tr><th>Approach</th><th>Idea</th><th>Verdict</th></tr>
+    <tr><td><strong>Hash + truncate</strong></td><td>SHA/MD5 → base62 → first 7 chars.</td><td class="write-cell">✗ Collisions; needs retry. Avoid.</td></tr>
+    <tr><td><strong>Counter + base62</strong></td><td>Atomic counter (Redis <code>INCR</code>); encode the number. Per-node ID ranges / Snowflake.</td><td class="read-cell">✓ No collisions, short. Counter is a bottleneck → hand out ranges.</td></tr>
+    <tr><td><strong>KGS</strong></td><td>Pre-generate unique keys offline; hand out + mark used.</td><td class="read-cell">✓ Zero collisions, fast writes. Mind concurrency + availability.</td></tr>
+  </table>
+  <p class="note"><strong>base62 not base64:</strong> base64’s <code>+</code> and <code>/</code> aren’t URL-safe. · base62⁶ ≈ 56.8B · base62⁷ ≈ 3.5T.</p>
+
+  <h2>API &amp; data</h2>
+  <div class="flow">POST /api/v1/shorten  { longUrl } → { shortUrl }        // write</div>
+  <div class="flow">GET  /{key}           → 301/302 redirect to longUrl    // read</div>
+  <p>Store = <strong>NoSQL key-value</strong> (DynamoDB / Cassandra): <code>short_key</code> (partition key) → <code>long_url</code>, <code>created_at</code>, <code>user_id</code>, <code>expires_at</code>. Sharded by key, replicated.</p>
+
+  <h2>Architecture (cloud + microservices)</h2>
+  <div class="flow">WRITE: browser → API GW/LB → Shorten Svc → Key-Gen (key) → Mapping DB (write) → return short URL</div>
+  <div class="flow">READ:  browser → API GW/LB → Redirect Svc → Cache (hit?) → miss: replica + refill → 301/302</div>
+  <div class="flow">ASYNC: Redirect Svc → Queue (click event) → Analytics Svc + store</div>
+  <p>CDN serves the static SPA (any device) and can cache 301s at the edge. Services are <strong>stateless</strong>, multi-AZ behind the load balancer.</p>
+
+  <h2>301 vs 302</h2>
+  <div class="twocol">
+    <div class="col"><h3>301 Permanent</h3><p>Browser caches it → repeat visits skip your servers. <span class="read-cell">Less load</span>, but <strong>no analytics</strong> on repeats.</p></div>
+    <div class="col"><h3>302 Temporary</h3><p>Every hit reaches your Redirect Service. <span class="read-cell">Full analytics</span>, more traffic. Default when clicks matter.</p></div>
+  </div>
+
+  <h2>Non-functionals → which box</h2>
+  <ul>
+    <li><strong>Unique</strong> → Key-Gen / counter+base62.</li>
+    <li><strong>Fast</strong> → cache (RAM) + CDN edge.</li>
+    <li><strong>Reliable</strong> → durable, replicated NoSQL KV.</li>
+    <li><strong>Highly available</strong> → stateless services, multi-AZ, replicas, no SPOF.</li>
+    <li><strong>Scale</strong> → reads: cache+replicas+CDN · writes: shard + KGS · analytics: async queue.</li>
+  </ul>
+
+  <p class="cite">Sources: Alex Xu, <em>System Design Interview</em> Vol.1 ch.8 (<a href="https://bytebytego.com/courses/system-design-interview/design-a-url-shortener">ByteByteGo</a>); <a href="https://www.hellointerview.com/learn/system-design/problem-breakdowns/bitly">Hello Interview — Bitly</a>.</p>
+
+  <p><a href="../lessons/0004-url-shortener.html">← Back to Lesson 4</a> · <a href="caching-patterns.html">Caching</a> · <a href="replication.html">Replication</a> · <a href="scaling-ladder.html">Scaling Ladder</a></p>
+
+</div>
+</body>
+</html>

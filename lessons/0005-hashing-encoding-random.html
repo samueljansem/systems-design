@@ -1,0 +1,236 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lesson 5 · Hashing vs Encoding vs Random</title>
+<link rel="stylesheet" href="../assets/styles.css">
+</head>
+<body>
+
+<header class="masthead">
+  <p class="eyebrow">Lesson 5 · Concept Clarifier · Systems Design for Interviews</p>
+  <h1>Hashing vs Encoding vs Random</h1>
+  <p class="subtitle">Three different operations — and why a short URL quietly uses two of them.</p>
+</header>
+
+<main class="wrap">
+
+  <div class="mission">
+    <span class="label">Why this, now</span>
+    In the <a href="0004-url-shortener.html">URL-shortener</a> you reached for “hashing” or “a random code,” then saw the diagram say <strong>base62 encoding</strong> and felt the wires cross. Good instinct to stop and ask — this exact confusion costs candidates points. Untangle it once and you’ll defend your key-generation choice with total confidence.
+  </div>
+
+  <div class="win">
+    <span class="label">Your win today</span>
+    You can define <strong>hashing, encoding, and random generation</strong> in one breath each, say which is reversible, and explain why our short URL uses a <strong>counter</strong> (to make it unique) plus <strong>base62</strong> (to make it short) — not hashing.
+  </div>
+
+  <h2>The reframe: two jobs, not one</h2>
+  <p>A short key needs <strong>two separate things</strong> done, and the trap is collapsing them into a single word:</p>
+  <ol>
+    <li><strong>Generate</strong> a value that’s <em>unique</em> — so no two long URLs ever share a key.</li>
+    <li><strong>Encode</strong> that value into something <em>short &amp; URL-safe</em>.</li>
+  </ol>
+  <p><strong>Counter, hash, and random are candidates for job 1.</strong> <strong>base62 is job 2.</strong> They live in different layers — you can swap the generator without touching the encoder. Keep that picture and the rest falls out.</p>
+
+  <figure>
+    <svg viewBox="0 0 840 470" role="img" aria-label="Three operations compared. Encoding: a number to base62, reversible. Hashing: a URL to a one-way digest that can collide. Random: a secure RNG producing an unguessable code. Below: our design is counter to generate plus base62 to encode.">
+      <defs>
+        <marker id="ah" markerWidth="9" markerHeight="9" refX="7.5" refY="4" orient="auto">
+          <path d="M0,0 L9,4 L0,8 z" fill="#666"></path>
+        </marker>
+        <style>
+          .b { rx: 6; ry: 6; stroke-width: 1.5; }
+          .neutral { fill: #eef0f5; stroke: #244a7a; }
+          .read    { fill: #e7f3ec; stroke: #1f6f54; }
+          .warn    { fill: #f7e9e7; stroke: #9a2c1d; }
+          .hd  { font-family: ui-monospace, Menlo, monospace; font-size: 13px; font-weight: 700; text-anchor: middle; }
+          .io  { font-family: ui-monospace, Menlo, monospace; font-size: 12px; fill: #141414; text-anchor: middle; }
+          .op  { font-family: ui-monospace, Menlo, monospace; font-size: 10.5px; fill: #244a7a; text-anchor: middle; }
+          .tag { font-family: ui-monospace, Menlo, monospace; font-size: 10.5px; font-weight: 700; text-anchor: middle; }
+          .note{ font-family: ui-monospace, Menlo, monospace; font-size: 9.5px; fill: #6b6b6b; text-anchor: middle; }
+          .edge { stroke: #666; stroke-width: 1.6; fill: none; marker-end: url(#ah); }
+        </style>
+      </defs>
+
+      <!-- ============ ENCODING ============ -->
+      <text class="hd" x="150" y="36" fill="#1f6f54">ENCODING</text>
+      <rect class="b read" x="44" y="50" width="212" height="40"></rect>
+      <text class="io" x="150" y="75">10000001  (a number)</text>
+      <path class="edge" d="M150,90 L150,134"></path>
+      <text class="op" x="150" y="118">base62 ⇄</text>
+      <rect class="b read" x="44" y="136" width="212" height="40"></rect>
+      <text class="io" x="150" y="161">"FXsk7"</text>
+      <text class="tag" x="150" y="204" fill="#1f6f54">⇄ REVERSIBLE · deterministic</text>
+      <text class="note" x="150" y="222">changes the form, keeps the info</text>
+      <text class="note" x="150" y="237">(can't shrink a URL — encode a number)</text>
+
+      <!-- ============ HASHING ============ -->
+      <text class="hd" x="420" y="36" fill="#244a7a">HASHING</text>
+      <rect class="b neutral" x="314" y="50" width="212" height="40"></rect>
+      <text class="io" x="420" y="75">https://… long URL</text>
+      <path class="edge" d="M420,90 L420,134"></path>
+      <text class="op" x="420" y="118">SHA-256, trunc →</text>
+      <rect class="b neutral" x="314" y="136" width="212" height="40"></rect>
+      <text class="io" x="420" y="161">"3f9a2b1"</text>
+      <text class="tag" x="420" y="204" fill="#244a7a">→ ONE-WAY · deterministic</text>
+      <text class="note" x="420" y="222">same URL → same key (dedup)</text>
+      <text class="note" x="420" y="237">but two URLs can COLLIDE</text>
+
+      <!-- ============ RANDOM ============ -->
+      <text class="hd" x="690" y="36" fill="#9a2c1d">RANDOM</text>
+      <rect class="b warn" x="584" y="50" width="212" height="40"></rect>
+      <text class="io" x="690" y="75">(no input)</text>
+      <path class="edge" d="M690,90 L690,134"></path>
+      <text class="op" x="690" y="118">secure RNG 🎲</text>
+      <rect class="b warn" x="584" y="136" width="212" height="40"></rect>
+      <text class="io" x="690" y="161">"Qk39Zlb"</text>
+      <text class="tag" x="690" y="204" fill="#9a2c1d">🎲 UNGUESSABLE · not reversible</text>
+      <text class="note" x="690" y="222">not tied to the URL at all</text>
+      <text class="note" x="690" y="237">may collide → check &amp; retry</text>
+
+      <!-- ============ BANNER ============ -->
+      <rect class="b" x="44" y="276" width="752" height="160" fill="#f6f5ea" stroke="#9a2c1d" stroke-width="2"></rect>
+      <text class="hd" x="420" y="306" fill="#9a2c1d">OUR DESIGN = GENERATE + ENCODE</text>
+
+      <rect class="b neutral" x="86" y="330" width="150" height="44"></rect>
+      <text class="io" x="161" y="350">Counter</text>
+      <text class="note" x="161" y="365">generate (unique)</text>
+      <path class="edge" d="M236,352 L300,352"></path>
+      <text class="io" x="372" y="349">10000001</text>
+      <path class="edge" d="M444,352 L508,352"></path>
+      <rect class="b read" x="510" y="330" width="150" height="44"></rect>
+      <text class="io" x="585" y="350">base62</text>
+      <text class="note" x="585" y="365">encode (short)</text>
+      <path class="edge" d="M660,352 L716,352"></path>
+      <text class="io" x="762" y="349">"FXsk7"</text>
+
+      <text class="note" x="420" y="404" style="font-size:11px; fill:#141414;">The counter makes it UNIQUE · base62 makes it SHORT &amp; URL-safe.</text>
+      <text class="note" x="420" y="422" style="font-size:11px; fill:#141414;">Swap the generator (counter ↔ random ↔ hash) — keep the same encoder.</text>
+    </svg>
+    <figcaption>Three operations, three different jobs. The shortener layers a <em>generator</em> and an <em>encoder</em> — “hashing” and “random” are alternative generators, not the encoder.</figcaption>
+  </figure>
+
+  <h2>One sentence each</h2>
+
+  <h3 style="color:#1f6f54">Encoding — change the form, keep the information</h3>
+  <p>A <strong>reversible</strong>, public, key-less transformation of one representation into another. <code>base62</code>, hex, base64, URL-encoding. <code>base62(10000001) = "FXsk7"</code>, and <code>"FXsk7"</code> decodes straight back to <code>10000001</code>. <span class="cite">(<a href="https://danielmiessler.com/blog/encoding-encryption-hashing-obfuscation">Miessler</a>)</span></p>
+  <p class="note">Crucial: encoding <strong>does not create uniqueness</strong> — it inherits whatever uniqueness the input already had. And because it’s information-preserving, encoding a long URL <em>can’t</em> shrink it. That’s the whole reason we encode a compact <em>number</em>, not the URL.</p>
+
+  <h3 style="color:#244a7a">Hashing — a one-way fingerprint</h3>
+  <p>A <strong>one-way</strong>, deterministic map from any-size input to a fixed-size <em>digest</em> (SHA-256, MD5). Same input always yields the same digest; you can’t reverse it. But infinite inputs into finite outputs means two inputs can <strong>collide</strong> — guaranteed by the pigeonhole principle, and worsened when you truncate to 7 chars. For a shortener: <code>hash(longURL) → base62 → first 7</code>. Pro: identical URLs dedup to one key. Con: collisions force a check-and-retry. <span class="cite">(<a href="https://www.geeksforgeeks.org/dsa/encryption-encoding-hashing/">GfG</a>)</span></p>
+
+  <h3 style="color:#9a2c1d">Random — draw from unpredictability</h3>
+  <p>Generate the code from a <strong>secure random</strong> source. No input, not deterministic, not reversible. Uniqueness is <em>probabilistic</em>: in a 3.5-trillion space collisions are rare, but possible (birthday paradox), so you still <strong>check the DB and retry</strong>. Pro: keys are <strong>unguessable / un-enumerable</strong> — outsiders can’t walk your URLs. Con: no dedup, needs a uniqueness check. <span class="cite">(<a href="https://www.designgurus.io/blog/url-shortening">DesignGuru</a>)</span></p>
+
+  <h2>So which, for the short URL?</h2>
+  <table>
+    <tr><th>Generator</th><th>Win</th><th>Watch out</th></tr>
+    <tr>
+      <td class="read-cell"><strong>Counter + base62</strong></td>
+      <td>Dead simple, <strong>zero collisions</strong>, no retry.</td>
+      <td>Keys are <strong>sequential → guessable</strong> (anyone can enumerate your links).</td>
+    </tr>
+    <tr>
+      <td><strong>Random + base62</strong></td>
+      <td><strong>Unguessable</strong>, no counter bottleneck.</td>
+      <td>Tiny collision chance → check &amp; retry; no dedup.</td>
+    </tr>
+    <tr>
+      <td><strong>Hash + base62</strong></td>
+      <td>Identical URLs <strong>dedup</strong> to one key.</td>
+      <td>Collisions on different URLs → check &amp; retry.</td>
+    </tr>
+  </table>
+  <p class="note"><strong>What we picked &amp; why:</strong> at ~3 writes/s, <strong>counter + base62</strong> is the simplest correct choice. If <em>unguessability</em> mattered (private links), we’d either swap the generator to <strong>random</strong>, or <strong>encrypt the counter</strong> (a lightweight Feistel cipher) <em>before</em> base62 so the IDs look scrambled but stay unique — and the encoder never changes. That’s the payoff of keeping the two jobs separate. <span class="cite">(<a href="https://www.designgurus.io/answers/detail/guide-to-designing-a-url-shortener">key-gen tradeoffs</a>)</span></p>
+
+  <p class="note"><strong>The fourth cousin — encryption.</strong> Reversible like encoding, but <em>only with a secret key</em> (encoding needs no key; anyone can decode). Its job is <strong>confidentiality</strong>, not shortening. It shows up here only as the “scramble the counter” trick above.</p>
+
+  <!-- ===================== QUIZ ===================== -->
+  <div class="quiz" data-quiz></div>
+  <script src="../assets/quiz.js"></script>
+  <script>
+    Quiz.render(document.currentScript.previousElementSibling, {
+      title: "Tell them apart",
+      questions: [
+        {
+          prompt: "Which property is unique to ENCODING (e.g. base62), not hashing or random?",
+          options: [
+            { text: "It is reversible — you can decode it back", correct: true },
+            { text: "It is one-way and you cannot reverse it", correct: false },
+            { text: "It is random — each output differs every time", correct: false },
+            { text: "It guarantees uniqueness across all the possible inputs", correct: false }
+          ],
+          explain: "Encoding is a reversible change of representation: base62(10000001)='FXsk7' and 'FXsk7' decodes back to 10000001. Hashing is one-way; random isn't reversible (there's no input to recover)."
+        },
+        {
+          prompt: "In the 'counter → base62' design, where does the UNIQUENESS actually come from?",
+          options: [
+            { text: "The counter, which never repeats a number", correct: true },
+            { text: "The base62 encoding applied to that number", correct: false },
+            { text: "The hash function mixing the input bits", correct: false },
+            { text: "The random generator seeding each new key", correct: false }
+          ],
+          explain: "The counter is the source of uniqueness — it hands out 1, 2, 3, … and never repeats. base62 only re-dresses that number into a short string; it adds no uniqueness of its own."
+        },
+        {
+          prompt: "Why can hashing the long URL and truncating cause problems?",
+          options: [
+            { text: "Two different URLs may produce one key", correct: true },
+            { text: "The same URL produces a different key", correct: false },
+            { text: "Hashes cannot be shortened to seven characters", correct: false },
+            { text: "Encoding the hash reverses it back again", correct: false }
+          ],
+          explain: "Hashing maps infinite inputs into finite outputs, so two different URLs can collide on the same key — and truncating to 7 chars makes collisions far more likely. You'd need check-and-retry."
+        },
+        {
+          prompt: "A randomly generated short code is best when you most want…",
+          options: [
+            { text: "keys that outsiders cannot guess or enumerate", correct: true },
+            { text: "the same input to map deterministically here", correct: false },
+            { text: "to decode the key back into data", correct: false },
+            { text: "zero possibility of any collisions occurring ever", correct: false }
+          ],
+          explain: "Random codes are unpredictable, so attackers can't walk sequential URLs to find private links. (Determinism is hashing; decoding is encoding; and random still has a tiny collision chance.)"
+        },
+        {
+          prompt: "Encoding the long URL into base62 would NOT shorten it, because…",
+          options: [
+            { text: "encoding preserves all of the input's information", correct: true },
+            { text: "base62 simply cannot represent any web URLs", correct: false },
+            { text: "hashing always makes the input much smaller", correct: false },
+            { text: "random codes are longer than the original", correct: false }
+          ],
+          explain: "Encoding is information-preserving and reversible, so it can't compress — re-encoding a long URL stays long (often longer). You shorten by encoding a small unique NUMBER, not the URL itself."
+        }
+      ]
+    });
+  </script>
+
+  <h2>Read this next (primary source)</h2>
+  <p>
+    The classic one-page explainer is <strong>Daniel Miessler — “Hashing vs. Encryption vs. Encoding vs. Obfuscation.”</strong> It nails the distinctions in plain terms.
+    <a href="https://danielmiessler.com/blog/encoding-encryption-hashing-obfuscation">Read it →</a>
+    Then skim the key-generation tradeoffs in <a href="https://www.designgurus.io/answers/detail/guide-to-designing-a-url-shortener">DesignGuru’s URL-shortener guide</a> to see the three generators argued in context.
+  </p>
+
+  <div class="ask">
+    <span class="label">I’m your teacher — ask me.</span>
+    Want the same lens on <strong>consistent hashing</strong> (where “hashing” reappears for sharding), or on how <strong>caches</strong> and <strong>bloom filters</strong> use hashing? Or should I quiz you live by naming an operation and you tell me reversible / deterministic / collision-prone? Just ask.
+  </div>
+
+</main>
+
+<footer class="lesson-foot wrap">
+  <div class="foot-links">
+    <a href="../reference/hashing-encoding-random.html">📄 Reference: Hashing / Encoding / Random</a>
+    <a href="../reference/url-shortener.html">📄 URL Shortener</a>
+    <a href="0004-url-shortener.html">← Lesson 4</a>
+    <a href="https://danielmiessler.com/blog/encoding-encryption-hashing-obfuscation">↗ Primary source (Miessler)</a>
+  </div>
+  <p class="cite">Up next: <strong>Sharding deep-dive</strong> — where “hashing” returns as <em>consistent hashing</em> to place data across nodes. Sources: Miessler, GeeksforGeeks, DesignGuru.</p>
+</footer>
+
+</body>
+</html>

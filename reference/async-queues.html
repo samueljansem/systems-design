@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Reference · Async &amp; Message Queues</title>
+<link rel="stylesheet" href="../assets/styles.css">
+<style> body { font-size: 17px; } </style>
+</head>
+<body>
+
+<header class="masthead">
+  <p class="eyebrow">Reference · Quick sheet</p>
+  <h1>Async &amp; Message Queues</h1>
+  <p class="subtitle">Get work off the request path. Then own the duplicates.</p>
+</header>
+
+<div class="wrap">
+
+  <p class="note">Shape: <strong>producer → queue → consumers</strong>. Workers scale independently and drain at their own pace.</p>
+
+  <h2>Why a queue</h2>
+  <ul>
+    <li><strong>Decouple</strong> — producer enqueues &amp; returns; doesn’t wait for the work.</li>
+    <li><strong>Load level</strong> — spikes fill the queue, not the database.</li>
+    <li><strong>Fault tolerance</strong> — consumer dies → message waits → resumes.</li>
+    <li>Use for: analytics, email/notifications, transcoding, fan-out, anything slow or spiky.</li>
+  </ul>
+
+  <h2>Delivery guarantees</h2>
+  <table>
+    <tr><th>Guarantee</th><th>Means</th><th>Cost</th></tr>
+    <tr><td>At-most-once</td><td>0 or 1 delivery</td><td class="write-cell">fast, can lose messages</td></tr>
+    <tr><td class="read-cell">At-least-once (default)</td><td>1+ deliveries</td><td>reliable, may duplicate → need idempotency</td></tr>
+    <tr><td>Exactly-once</td><td>precisely 1</td><td>myth at network layer; expensive</td></tr>
+  </table>
+  <p class="note"><strong>“Exactly-once” in production = at-least-once + idempotent consumers</strong> (“effectively once”).</p>
+
+  <h2>Idempotency</h2>
+  <p>Same result whether a message is processed once or many times. Implement with an <strong>idempotency key</strong>: store processed message IDs; skip duplicates. (Don’t double-charge order #123.)</p>
+
+  <h2>Back-pressure</h2>
+  <p>Producers &gt; consumers ⇒ queue grows unbounded. Fix: <strong>bound length · alert on consumer lag · scale consumers</strong> (or throttle/shed producers).</p>
+
+  <h2>Kafka vs SQS</h2>
+  <table>
+    <tr><th>Kafka</th><th>SQS</th></tr>
+    <tr><td>high-throughput log; ordered per partition; replayable; more ops</td><td>managed, infinite scale, zero ops; weaker ordering (FIFO adds it)</td></tr>
+  </table>
+  <p>Streaming / replay / ordering → Kafka. Simple decoupled tasks, no ops budget → SQS. (RabbitMQ = classic broker, flexible routing.)</p>
+
+  <p class="cite">Sources: <a href="https://www.designgurus.io/answers/detail/how-to-design-a-message-queue-for-system-design-interviews">DesignGuru</a>; <a href="https://www.datacamp.com/blog/kafka-vs-sqs">DataCamp (Kafka vs SQS)</a>.</p>
+
+  <p><a href="../lessons/0008-async-queues.html">← Back to Lesson 8</a></p>
+
+</div>
+</body>
+</html>

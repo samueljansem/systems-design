@@ -1,0 +1,235 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lesson 2 · Caching, the Read-Heavy Workhorse</title>
+<link rel="stylesheet" href="../assets/styles.css">
+</head>
+<body>
+
+<header class="masthead">
+  <p class="eyebrow">Lesson 2 · Systems Design for Interviews</p>
+  <h1>Caching</h1>
+  <p class="subtitle">The read-heavy workhorse — and the freshness you pay for speed.</p>
+</header>
+
+<main class="wrap">
+
+  <div class="mission">
+    <span class="label">Why this, now</span>
+    On the ladder, <a href="0001-scaling-ladder.html">caching was rung 5</a> — the first big <em>“reads are cured by copies”</em> move. In a read-heavy interview (news feed, product page, timeline) the very first thing an interviewer wants to hear is <strong>“I’d put a cache here”</strong> — followed immediately by <strong>how you keep it from lying.</strong> Candidates who add a cache but can’t discuss staleness lose the point.
+  </div>
+
+  <div class="win">
+    <span class="label">Your win today</span>
+    You can place a cache in a design, default to <strong>cache-aside</strong>, trace its read path <em>and</em> its write/invalidation path, and name the two ways caches bite you — <strong>stale data</strong> and the <strong>stampede</strong>. That’s a complete, senior-sounding caching answer.
+  </div>
+
+  <h2>Why a cache wins so big</h2>
+  <p>
+    A cache is just a <strong>faster, smaller copy of data kept close to the work.</strong> It wins because the speed gap between memory and everything else is enormous:
+  </p>
+  <ul>
+    <li>Read from <strong>RAM</strong> (an in-memory cache like Redis): ~100 <strong>nanoseconds</strong>.</li>
+    <li>Read from a local <strong>SSD</strong>: ~100 <strong>microseconds</strong> — about 1,000× slower.</li>
+    <li>A <strong>cross-continent</strong> network round trip: ~150 <strong>milliseconds</strong> — about a million times slower than RAM.</li>
+  </ul>
+  <p class="cite">Orders of magnitude from “Latency Numbers Every Programmer Should Know” (Jeff Dean / Colin Scott): <a href="https://colin-scott.github.io/personal_website/research/interactive_latency.html">interactive version</a>.</p>
+  <p>So a cache does two things: it <strong>serves hot reads fast</strong>, and it <strong>deduplicates expensive work</strong> (a query, a fan-out, a render) so you compute the answer once and hand out copies.</p>
+
+  <h2>A pattern is just two paths</h2>
+  <p>Every caching strategy is defined by answering two questions: <strong>how do reads fill the cache</strong>, and <strong>what happens to the cache on a write?</strong> Learn the default deeply — <strong>cache-aside</strong> — then the others are variations.</p>
+
+  <figure>
+    <svg viewBox="0 0 760 360" role="img" aria-label="Cache-aside read path: the app checks the cache, on a hit returns, on a miss reads the database and fills the cache. Write path: the app writes the database and invalidates the cache key.">
+      <defs>
+        <marker id="ah" markerWidth="9" markerHeight="9" refX="7.5" refY="4" orient="auto">
+          <path d="M0,0 L9,4 L0,8 z" fill="#666"></path>
+        </marker>
+        <style>
+          .b { rx: 6; ry: 6; stroke-width: 1.5; }
+          .neutral { fill: #eef0f5; stroke: #244a7a; }
+          .read    { fill: #e7f3ec; stroke: #1f6f54; }
+          .write   { fill: #f7e9e7; stroke: #9a2c1d; }
+          .lbl  { font-family: ui-monospace, Menlo, monospace; font-size: 13px; fill: #141414; text-anchor: middle; }
+          .edge { stroke-width: 1.7; fill: none; marker-end: url(#ah); }
+          .e-read  { stroke: #1f6f54; }
+          .e-write { stroke: #9a2c1d; }
+          .dash { stroke-dasharray: 5 3; }
+          .alabel { font-family: ui-monospace, Menlo, monospace; font-size: 11px; }
+          .ptitle { font-family: ui-monospace, Menlo, monospace; font-size: 11px; fill: #6b6b6b; letter-spacing: 0.08em; }
+        </style>
+      </defs>
+
+      <!-- READ panel -->
+      <text class="ptitle" x="20" y="40">READ · CACHE-ASIDE</text>
+      <rect class="b neutral" x="20"  y="58"  width="120" height="80"></rect>
+      <text class="lbl" x="80" y="103">App</text>
+      <rect class="b read" x="400" y="44"  width="150" height="46"></rect>
+      <text class="lbl" x="475" y="72">Cache</text>
+      <rect class="b neutral" x="400" y="120" width="150" height="46"></rect>
+      <text class="lbl" x="475" y="148">Database</text>
+
+      <path class="edge e-read" d="M140,84 L400,66"></path>
+      <text class="alabel" x="258" y="64" fill="#1f6f54">1 · GET (hit ⇒ return)</text>
+      <path class="edge e-read dash" d="M140,108 L400,143"></path>
+      <text class="alabel" x="258" y="138" fill="#1f6f54">2 · miss ⇒ read DB</text>
+      <path class="edge e-read dash" d="M475,120 L475,92"></path>
+      <text class="alabel" x="490" y="110" fill="#1f6f54">3 · fill</text>
+
+      <!-- WRITE panel -->
+      <text class="ptitle" x="20" y="228">WRITE · INVALIDATE ON WRITE</text>
+      <rect class="b neutral" x="20"  y="248" width="120" height="74"></rect>
+      <text class="lbl" x="80" y="289">App</text>
+      <rect class="b neutral" x="400" y="232" width="150" height="46"></rect>
+      <text class="lbl" x="475" y="260">Database</text>
+      <rect class="b read" x="400" y="300" width="150" height="46"></rect>
+      <text class="lbl" x="475" y="328">Cache</text>
+
+      <path class="edge e-write" d="M140,270 L400,255"></path>
+      <text class="alabel" x="250" y="252" fill="#9a2c1d">1 · write DB</text>
+      <path class="edge e-write" d="M140,300 L400,323"></path>
+      <text class="alabel" x="240" y="320" fill="#9a2c1d">2 · invalidate (DEL key)</text>
+    </svg>
+    <figcaption>Cache-aside: the application owns the cache. On a write, the safe default is to <em>delete</em> the key, not update it — the next read re-fills it from the source of truth.</figcaption>
+    <div class="legend">
+      <span><span class="dot" style="background:#1f6f54"></span> read path</span>
+      <span><span class="dot" style="background:#9a2c1d"></span> write path</span>
+      <span><span class="dot" style="background:#888"></span> dashed = on cache miss</span>
+    </div>
+  </figure>
+
+  <h2>The four patterns</h2>
+  <table>
+    <tr><th>Pattern</th><th>What it does</th><th>Reach for it when…</th></tr>
+    <tr>
+      <td><strong>Cache-aside</strong><br><small>(lazy loading)</small></td>
+      <td>App checks cache; on miss, reads DB and fills cache. On write, <strong>invalidate</strong> the key.</td>
+      <td class="read-cell">Default for read-heavy. Resilient — a cache outage just means slower reads.</td>
+    </tr>
+    <tr>
+      <td><strong>Read-through</strong></td>
+      <td>App always asks the <em>cache</em>; the cache itself fetches from the DB on a miss.</td>
+      <td>You want the cache library to own loading logic; same staleness profile as cache-aside.</td>
+    </tr>
+    <tr>
+      <td><strong>Write-through</strong></td>
+      <td>Every write goes to cache <em>and</em> DB <strong>synchronously</strong>.</td>
+      <td class="write-cell">Reads must never see stale data; you’ll pay slower writes for it.</td>
+    </tr>
+    <tr>
+      <td><strong>Write-back</strong><br><small>(write-behind)</small></td>
+      <td>Write to cache now; flush to DB <strong>asynchronously</strong> later.</td>
+      <td class="write-cell">Write-heavy and can tolerate eventual consistency / rare data loss on cache failure.</td>
+    </tr>
+  </table>
+  <p class="note">Interview default: say <strong>cache-aside</strong> unless a requirement pushes you off it. “Writes must always be reflected” → write-through. “Absorbing a flood of writes” → write-back.</p>
+
+  <h2>The two ways a cache bites you</h2>
+
+  <h3>1 · Staleness — the cache is a <em>second copy of the truth</em></h3>
+  <p>The moment you cache, two stores can disagree. You have exactly two tools to keep them honest:</p>
+  <ul>
+    <li><strong>TTL (time-to-live):</strong> the key auto-expires after N seconds. Simple; bounds how stale data can get.</li>
+    <li><strong>Invalidation on write:</strong> delete/refresh the key whenever the underlying data changes.</li>
+  </ul>
+  <p>Don’t confuse <strong>invalidation</strong> with <strong>eviction</strong>: invalidation removes a key for <em>correctness</em> (the data changed); eviction removes a key for <em>memory pressure</em> (the cache is full). The default eviction policy is <strong>LRU</strong> — drop the <em>least recently used</em> key. <span class="cite">(<a href="https://bugfree.ai/knowledge-hub/ttl-eviction-policies-cache-invalidation">eviction vs invalidation</a>)</span></p>
+  <p class="note">Phil Karlton’s law: <em>“There are only two hard things in computer science: cache invalidation and naming things.”</em> Knowing <em>why</em> it’s hard is the senior signal.</p>
+
+  <h3>2 · The stampede — a hot key expires and the herd hits the DB</h3>
+  <p>One very popular key (a celebrity’s profile, the homepage) expires; in the same instant thousands of requests all miss and slam the database at once — a <strong>cache stampede</strong> (a.k.a. thundering herd). Three standard fixes: <span class="cite">(<a href="https://www.hellointerview.com/learn/system-design/core-concepts/caching">Hello Interview</a>)</span></p>
+  <ul>
+    <li><strong>TTL jitter</strong> — add randomness to expiry so keys don’t all die together.</li>
+    <li><strong>Locking / single-flight</strong> — only one request rebuilds the key; the rest wait for it.</li>
+    <li><strong>Background refresh</strong> — a worker repopulates the key just before it expires.</li>
+  </ul>
+
+  <!-- ===================== QUIZ ===================== -->
+  <div class="quiz" data-quiz></div>
+  <script src="../assets/quiz.js"></script>
+  <script>
+    Quiz.render(document.currentScript.previousElementSibling, {
+      title: "Trace the cache from memory",
+      questions: [
+        {
+          prompt: "On a cache-aside read, what happens when the key is missing (a cache miss)?",
+          options: [
+            { text: "App loads from the database, then populates cache", correct: true },
+            { text: "App returns an error and retries the whole request", correct: false },
+            { text: "Cache itself fetches from the database on miss", correct: false },
+            { text: "App writes directly to the cache, skipping database", correct: false }
+          ],
+          explain: "In cache-aside the application owns the cache: on a miss it reads the DB and fills the cache itself. (Option 3 describes read-through, where the cache does the loading.)"
+        },
+        {
+          prompt: "You need the cache and database to never disagree right after a write. Which pattern fits?",
+          options: [
+            { text: "Write-through: write cache and database synchronously", correct: true },
+            { text: "Write-back: write cache, flush database asynchronously", correct: false },
+            { text: "Cache-aside: load lazily, invalidate on write", correct: false },
+            { text: "Read-through: cache loads database on miss", correct: false }
+          ],
+          explain: "Write-through writes both stores synchronously, so a read after the write can't see stale data — at the cost of slower writes. Write-back and cache-aside both allow a window of staleness."
+        },
+        {
+          prompt: "Cache invalidation and cache eviction differ how?",
+          options: [
+            { text: "Invalidation guards correctness; eviction frees memory space", correct: true },
+            { text: "Invalidation frees memory; eviction guards data correctness", correct: false },
+            { text: "Both simply remove keys to free memory pressure", correct: false },
+            { text: "Both simply remove keys to guarantee fresh data", correct: false }
+          ],
+          explain: "Invalidation removes a key because the data CHANGED (correctness). Eviction removes a key because the cache is FULL (memory pressure). Different triggers, often confused."
+        },
+        {
+          prompt: "A hot key expires and thousands of requests stampede the database. A standard fix is to…",
+          options: [
+            { text: "add random jitter to the key's TTL", correct: true },
+            { text: "remove the cache and query database directly", correct: false },
+            { text: "switch the eviction policy away from LRU", correct: false },
+            { text: "shard the database across many more nodes", correct: false }
+          ],
+          explain: "TTL jitter staggers expiries so popular keys don't all die at the same instant. Locking/single-flight and background refresh are the other two standard mitigations."
+        },
+        {
+          prompt: "A cache is full and must drop something. The common default policy evicts the…",
+          options: [
+            { text: "least recently used key from the cache", correct: true },
+            { text: "most recently used key from the cache", correct: false },
+            { text: "largest stored value from the whole cache", correct: false },
+            { text: "oldest written key regardless of recent reads", correct: false }
+          ],
+          explain: "LRU (Least Recently Used) is the default: it bets that recently-touched keys will be touched again. LFU (by frequency) and TTL (by age) are the other common policies."
+        }
+      ]
+    });
+  </script>
+
+  <h2>Read / watch this next (primary source)</h2>
+  <p>
+    The tightest interview-shaped treatment is <strong>Hello Interview — “Caching for System Design Interviews.”</strong>
+    It covers exactly what an interviewer probes: patterns, invalidation, and the stampede.
+    <a href="https://www.hellointerview.com/learn/system-design/core-concepts/caching">Read it →</a>
+    For an authoritative reference on the patterns themselves, AWS’s <a href="https://docs.aws.amazon.com/whitepapers/latest/database-caching-strategies-using-redis/caching-patterns.html">Database Caching Strategies Using Redis</a> whitepaper is excellent.
+  </p>
+
+  <div class="ask">
+    <span class="label">I’m your teacher — ask me.</span>
+    Want me to throw a read-heavy prompt at you (“design a product page that handles a Black-Friday spike”) and have you talk me through the caching layer? Or go deeper on write-through vs write-back, consistency, or Redis specifics? Ask away.
+  </div>
+
+</main>
+
+<footer class="lesson-foot wrap">
+  <div class="foot-links">
+    <a href="../reference/caching-patterns.html">📄 Reference: Caching Patterns</a>
+    <a href="../reference/scaling-ladder.html">📄 Reference: The Scaling Ladder</a>
+    <a href="0001-scaling-ladder.html">← Lesson 1</a>
+    <a href="https://www.hellointerview.com/learn/system-design/core-concepts/caching">↗ Primary source (Hello Interview)</a>
+  </div>
+  <p class="cite">Up next (Lesson 3): <strong>Replication &amp; read replicas</strong> — the <em>other</em> half of scaling reads, and where “read-your-own-writes” consistency comes from. Sources: Hello Interview, AWS Redis caching whitepaper, DDIA ch. 5.</p>
+</footer>
+
+</body>
+</html>

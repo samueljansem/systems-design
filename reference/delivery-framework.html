@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Reference · Delivery Framework</title>
+<link rel="stylesheet" href="../assets/styles.css">
+<style> body { font-size: 17px; } </style>
+</head>
+<body>
+
+<header class="masthead">
+  <p class="eyebrow">Reference · Quick sheet</p>
+  <h1>Delivery Framework</h1>
+  <p class="subtitle">The 45-minute script. Requirements drive everything.</p>
+</header>
+
+<div class="wrap">
+
+  <h2>Five steps</h2>
+  <table>
+    <tr><th>#</th><th>Step</th><th>Time</th><th>Do</th></tr>
+    <tr><td>1</td><td><strong>Requirements</strong></td><td>~5m</td><td>FRs (“users can…”) + NFRs (“system is…”). Pick top 2–3.</td></tr>
+    <tr><td>2</td><td><strong>Estimate</strong></td><td>~3m</td><td>Only when a number decides something. One node or many?</td></tr>
+    <tr><td>3</td><td><strong>API + Data</strong></td><td>~5m</td><td>A few endpoints + core entities. The contract.</td></tr>
+    <tr><td>4</td><td><strong>High-level design</strong></td><td>~12m</td><td>Box diagram, happy path, agree with interviewer.</td></tr>
+    <tr><td>5</td><td><strong>Deep dives</strong></td><td>~15m</td><td>Bottlenecks → apply the toolkit (driven by NFRs).</td></tr>
+  </table>
+
+  <h2>Requirement → tool</h2>
+  <table>
+    <tr><td class="read-cell">Read-heavy / low-latency</td><td>cache + read replicas + CDN</td></tr>
+    <tr><td class="write-cell">Write-heavy / big storage</td><td>sharding + queues</td></tr>
+    <tr><td>Slow / spiky work</td><td>message queue + idempotent workers</td></tr>
+    <tr><td>Global / region-resilient</td><td>multi-region + consistency choice</td></tr>
+    <tr><td>“How big?”</td><td>estimate → one node or many?</td></tr>
+  </table>
+
+  <h2>Failure modes</h2>
+  <ul>
+    <li>Drawing before scoping (boxes with no purpose).</li>
+    <li>Over-engineering (sharding 3 writes/s) — right-size.</li>
+    <li>No prioritization (chasing minor features).</li>
+    <li>Silence — think out loud, collaborate.</li>
+  </ul>
+
+  <p class="cite">Sources: <a href="https://www.hellointerview.com/learn/system-design/in-a-hurry/delivery">Hello Interview — Delivery</a>; <a href="https://bytebytego.com/courses/system-design-interview/a-framework-for-system-design-interviews">ByteByteGo — Framework</a>.</p>
+
+  <p><a href="../lessons/0010-delivery-framework.html">← Back to Lesson 10</a> · <a href="../index.html">Course index</a></p>
+
+</div>
+</body>
+</html>

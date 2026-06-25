@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Reference · Caching Patterns</title>
+<link rel="stylesheet" href="../assets/styles.css">
+<style>
+  body { font-size: 17px; }
+  .twocol { display: grid; grid-template-columns: 1fr 1fr; gap: 1.2rem; margin: 1rem 0; }
+  .twocol .col { border: 1px solid var(--rule); border-radius: 4px; padding: 0.8rem 1rem; }
+  .twocol h3 { margin-top: 0; }
+  @media (max-width: 540px){ .twocol { grid-template-columns: 1fr; } }
+  .pathline { font-family: ui-monospace, Menlo, monospace; font-size: 0.82rem; background: var(--code-bg); padding: 0.5rem 0.7rem; border-radius: 4px; margin: 0.3rem 0; }
+</style>
+</head>
+<body>
+
+<header class="masthead">
+  <p class="eyebrow">Reference · Quick sheet</p>
+  <h1>Caching Patterns</h1>
+  <p class="subtitle">A cache trades freshness for speed. Pick the pattern that sits where you want on that line.</p>
+</header>
+
+<div class="wrap">
+
+  <p class="note">Memory hook: <strong>reads are cured by copies</strong>; a cache is the closest, fastest copy. Default to <strong>cache-aside</strong>. Every cache has a read path and a write path — know both.</p>
+
+  <h2>The four patterns</h2>
+  <table>
+    <tr><th>Pattern</th><th>Read path</th><th>Write path</th><th>Use when</th></tr>
+    <tr>
+      <td><strong>Cache-aside</strong><br><small>lazy loading · default</small></td>
+      <td>App checks cache → miss → app reads DB → app fills cache.</td>
+      <td>App writes DB → <strong>invalidate</strong> (delete) the key.</td>
+      <td class="read-cell">Read-heavy default. Cache outage = slower, not broken.</td>
+    </tr>
+    <tr>
+      <td><strong>Read-through</strong></td>
+      <td>App asks cache → cache loads DB on miss → returns.</td>
+      <td>Usually paired with write-through.</td>
+      <td>Want the cache layer to own load logic.</td>
+    </tr>
+    <tr>
+      <td><strong>Write-through</strong></td>
+      <td>Same as read-through / cache-aside.</td>
+      <td>Write cache <strong>and</strong> DB <strong>synchronously</strong>.</td>
+      <td class="write-cell">Reads must never be stale. Slower writes.</td>
+    </tr>
+    <tr>
+      <td><strong>Write-back</strong><br><small>write-behind</small></td>
+      <td>Served from cache.</td>
+      <td>Write cache now → flush DB <strong>async</strong> later.</td>
+      <td class="write-cell">Write-heavy, tolerates eventual consistency + rare loss.</td>
+    </tr>
+  </table>
+
+  <h2>Cache-aside, the two paths</h2>
+  <div class="pathline">READ:  get(key) → HIT? return · MISS? value = db.read(); cache.set(key, value, ttl); return value</div>
+  <div class="pathline">WRITE: db.write(value) → cache.delete(key)   // delete, don't update — next read re-fills from truth</div>
+
+  <h2>Keeping the copy honest</h2>
+  <div class="twocol">
+    <div class="col">
+      <h3>Staleness tools</h3>
+      <ul>
+        <li><strong>TTL</strong> — key auto-expires after N seconds; bounds max staleness.</li>
+        <li><strong>Invalidate on write</strong> — delete/refresh key when source changes.</li>
+        <li>Accept <strong>eventual consistency</strong> where a little stale is fine (likes, view counts).</li>
+      </ul>
+    </div>
+    <div class="col">
+      <h3>Invalidation ≠ eviction</h3>
+      <ul>
+        <li><strong>Invalidation</strong> — remove for <em>correctness</em> (data changed).</li>
+        <li><strong>Eviction</strong> — remove for <em>memory pressure</em> (cache full).</li>
+        <li>Eviction policies: <strong>LRU</strong> (recency, default), <strong>LFU</strong> (frequency), <strong>TTL</strong> (age).</li>
+      </ul>
+    </div>
+  </div>
+
+  <h2>Cache stampede (thundering herd)</h2>
+  <p>A hot key expires → many requests miss simultaneously → all hit the DB at once. Fixes:</p>
+  <ul>
+    <li><strong>TTL jitter</strong> — randomize expiry so keys don’t die together.</li>
+    <li><strong>Lock / single-flight</strong> — one request rebuilds; others wait.</li>
+    <li><strong>Background refresh</strong> — worker repopulates just before expiry.</li>
+  </ul>
+
+  <h2>Where caches live (layers)</h2>
+  <ul>
+    <li><strong>Client / browser</strong> — HTTP cache headers.</li>
+    <li><strong>CDN / edge</strong> — static assets & content near the user (ladder rung 6).</li>
+    <li><strong>Application / distributed</strong> — Redis / Memcached in front of the DB (the focus here).</li>
+    <li><strong>Database</strong> — query/buffer cache inside the DB itself.</li>
+  </ul>
+
+  <p class="cite">Sources: <a href="https://www.hellointerview.com/learn/system-design/core-concepts/caching">Hello Interview — Caching</a>; <a href="https://docs.aws.amazon.com/whitepapers/latest/database-caching-strategies-using-redis/caching-patterns.html">AWS — Database Caching Strategies Using Redis</a>; latency numbers via <a href="https://colin-scott.github.io/personal_website/research/interactive_latency.html">Colin Scott</a>.</p>
+
+  <p><a href="../lessons/0002-caching.html">← Back to Lesson 2</a> · <a href="scaling-ladder.html">Scaling Ladder sheet →</a></p>
+
+</div>
+</body>
+</html>

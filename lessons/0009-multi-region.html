@@ -1,0 +1,193 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lesson 9 · Multi-Region &amp; Consistency</title>
+<link rel="stylesheet" href="../assets/styles.css">
+</head>
+<body>
+
+<header class="masthead">
+  <p class="eyebrow">Lesson 9 · Systems Design for Interviews</p>
+  <h1>Multi-Region &amp; Consistency</h1>
+  <p class="subtitle">Going global — and the consistency the speed of light makes you trade.</p>
+</header>
+
+<main class="wrap">
+
+  <div class="mission">
+    <span class="label">Why this, now</span>
+    This is the top of the <a href="0001-scaling-ladder.html">scaling ladder</a> and a core mission goal: serve users worldwide and survive a whole-region outage. But a cross-region round trip is <strong>~150 ms</strong> — so multi-region forces the <strong>consistency-vs-latency</strong> tradeoff into the open. This is where senior candidates separate themselves.
+  </div>
+
+  <div class="win">
+    <span class="label">Your win today</span>
+    You can say <em>why</em> you’d go multi-region, pick a <strong>replication topology</strong> for it, tune a <strong>quorum</strong> (R + W &gt; N), and state the <strong>CAP / PACELC</strong> tradeoff in one clean sentence.
+  </div>
+
+  <h2>Why and what it costs</h2>
+  <p>Two reasons to go multi-region: <strong>latency</strong> (serve users from a nearby region) and <strong>resilience</strong> (survive a region failure). The cost: the same data now lives in regions <strong>~150 ms apart</strong>, so a write that must reach every region <em>before</em> acking is slow. You either pay that latency for consistency, or ack locally and accept staleness.</p>
+
+  <figure>
+    <svg viewBox="0 0 760 330" role="img" aria-label="Two regions, US-East and EU-West, each with users, an app+cache tier, and a database leader. GeoDNS routes users to the nearest region. The two database leaders replicate asynchronously across regions with ~150ms latency, giving eventual consistency and possible conflicts.">
+      <defs>
+        <marker id="ah" markerWidth="9" markerHeight="9" refX="7.5" refY="4" orient="auto">
+          <path d="M0,0 L9,4 L0,8 z" fill="#666"></path>
+        </marker>
+        <style>
+          .b { rx:6; ry:6; stroke-width:1.5; }
+          .neutral { fill:#eef0f5; stroke:#244a7a; }
+          .write { fill:#f7e9e7; stroke:#9a2c1d; }
+          .region { fill:none; stroke:#c9c8ba; stroke-width:1.5; stroke-dasharray:6 4; }
+          .lbl { font-family: ui-monospace, Menlo, monospace; font-size:12px; fill:#141414; text-anchor:middle; }
+          .rlbl { font-family: ui-monospace, Menlo, monospace; font-size:11px; font-weight:700; fill:#6b6b6b; text-anchor:middle; }
+          .edge { stroke:#666; stroke-width:1.6; fill:none; marker-end:url(#ah); }
+          .repl { stroke:#9a2c1d; stroke-width:1.7; fill:none; stroke-dasharray:6 4; marker-end:url(#ah); }
+          .alabel { font-family: ui-monospace, Menlo, monospace; font-size:10.5px; }
+        </style>
+      </defs>
+
+      <text class="rlbl" x="380" y="22">GeoDNS / global LB → routes each user to the nearest region</text>
+
+      <!-- US region -->
+      <rect class="region" x="28" y="40" width="320" height="262"></rect>
+      <text class="rlbl" x="188" y="58">REGION · US-East</text>
+      <rect class="b neutral" x="68" y="70" width="240" height="40"></rect>
+      <text class="lbl" x="188" y="95">Users · US</text>
+      <rect class="b neutral" x="68" y="136" width="240" height="44"></rect>
+      <text class="lbl" x="188" y="163">App + cache</text>
+      <rect class="b write" x="68" y="208" width="240" height="48"></rect>
+      <text class="lbl" x="188" y="236">DB leader · US</text>
+      <path class="edge" d="M188,110 L188,136"></path>
+      <path class="edge" d="M188,180 L188,208"></path>
+      <text class="alabel" x="300" y="128" fill="#1f6f54" text-anchor="end">local · fast</text>
+
+      <!-- EU region -->
+      <rect class="region" x="412" y="40" width="320" height="262"></rect>
+      <text class="rlbl" x="572" y="58">REGION · EU-West</text>
+      <rect class="b neutral" x="452" y="70" width="240" height="40"></rect>
+      <text class="lbl" x="572" y="95">Users · EU</text>
+      <rect class="b neutral" x="452" y="136" width="240" height="44"></rect>
+      <text class="lbl" x="572" y="163">App + cache</text>
+      <rect class="b write" x="452" y="208" width="240" height="48"></rect>
+      <text class="lbl" x="572" y="236">DB leader · EU</text>
+      <path class="edge" d="M572,110 L572,136"></path>
+      <path class="edge" d="M572,180 L572,208"></path>
+
+      <!-- cross-region replication -->
+      <path class="repl" d="M308,226 L452,226"></path>
+      <path class="repl" d="M452,240 L308,240"></path>
+      <text class="alabel" x="380" y="280" fill="#9a2c1d" text-anchor="middle">async replication · ~150 ms</text>
+      <text class="alabel" x="380" y="296" fill="#9a2c1d" text-anchor="middle">⇒ eventual consistency · resolve conflicts</text>
+    </svg>
+    <figcaption>Writes are local and fast; the cost is paid between regions, where async replication means each region can briefly disagree.</figcaption>
+  </figure>
+
+  <h2>Pick a topology</h2>
+  <table>
+    <tr><th>Topology</th><th>Multi-region behaviour</th></tr>
+    <tr><td><strong>Single-leader</strong></td><td>One write region; others are read replicas. Simple, but every write crosses to the leader (slow), and that region is a write SPOF.</td></tr>
+    <tr><td><strong>Multi-leader</strong></td><td>A leader per region → <strong>fast local writes</strong>, async cross-region. Cost: <strong>write conflicts</strong> to resolve.</td></tr>
+    <tr><td><strong>Leaderless</strong> <small>(Dynamo, Cassandra)</small></td><td>Any replica serves reads/writes; consistency is tuned with <strong>quorums</strong>.</td></tr>
+  </table>
+
+  <h2>Quorums — tunable consistency</h2>
+  <div class="win" style="border-top-color:#244a7a">
+    <span class="label" style="color:#244a7a">The quorum rule</span>
+    <code>N</code> replicas. Write to <code>W</code>, read from <code>R</code>. If <strong><code>R + W &gt; N</code></strong>, every read set overlaps every write set → you always see the latest write. <br>e.g. <code>N=3, W=2, R=2</code> → strong. Lower <code>R</code>/<code>W</code> → faster but staler. <span class="cite">(<a href="https://arpitbhayani.me/blogs/leaderless-replication/">leaderless replication</a>)</span>
+  </div>
+  <p>Conflicts (multi-leader / leaderless) are settled by <strong>last-write-wins</strong> (simple, can drop data), <strong>version vectors</strong> (track causality), <strong>read repair</strong> &amp; <strong>anti-entropy</strong> (heal divergence), or <strong>CRDTs</strong> (auto-merge).</p>
+
+  <h2>CAP, then PACELC</h2>
+  <ul>
+    <li><strong>CAP:</strong> during a network <strong>P</strong>artition, you must choose <strong>C</strong>onsistency <em>or</em> <strong>A</strong>vailability — not both.</li>
+    <li><strong>PACELC:</strong> the part interviewers love — <em>even with no partition (Else)</em>, you still trade <strong>L</strong>atency vs <strong>C</strong>onsistency on every request. That’s the daily reality of multi-region.</li>
+  </ul>
+  <p class="note"><strong>The clean sentence:</strong> “Across regions I’d default to <em>availability + eventual consistency</em> (ack locally, replicate async), keep strong consistency <em>within</em> a region, and only pay cross-region sync for the few operations that truly need it.”</p>
+
+  <!-- ===================== QUIZ ===================== -->
+  <div class="quiz" data-quiz></div>
+  <script src="../assets/quiz.js"></script>
+  <script>
+    Quiz.render(document.currentScript.previousElementSibling, {
+      title: "Go global from memory",
+      questions: [
+        {
+          prompt: "The two main reasons to go multi-region are…",
+          options: [
+            { text: "lower latency and surviving a region outage", correct: true },
+            { text: "cheaper hardware and much simpler overall operations", correct: false },
+            { text: "stronger consistency and far easier data modeling", correct: false },
+            { text: "smaller storage and fewer total database nodes", correct: false }
+          ],
+          explain: "You go multi-region to serve users from nearby (latency) and to survive a whole region failing (resilience). It actually makes consistency and ops harder, not easier."
+        },
+        {
+          prompt: "For fast local writes in every region, you'd use which replication topology?",
+          options: [
+            { text: "Multi-leader — a write leader per region", correct: true },
+            { text: "Single-leader — one global write leader only", correct: false },
+            { text: "Read-replica — replicas serving only the reads", correct: false },
+            { text: "Synchronous — all regions confirm each write", correct: false }
+          ],
+          explain: "Multi-leader puts a write leader in each region, so writes are local and fast — at the cost of cross-region write conflicts. Single-leader forces every write to cross to one region."
+        },
+        {
+          prompt: "A quorum gives strong reads when…",
+          options: [
+            { text: "R plus W exceeds N replicas", correct: true },
+            { text: "R plus W equals zero replicas", correct: false },
+            { text: "R and W are both one", correct: false },
+            { text: "N is larger than every replica", correct: false }
+          ],
+          explain: "If R + W > N, the read set and write set must overlap on at least one node, so a read always sees the latest write. N=3, W=2, R=2 is the classic strong setting."
+        },
+        {
+          prompt: "CAP says that during a network partition you must…",
+          options: [
+            { text: "choose between consistency and availability", correct: true },
+            { text: "keep both consistency and availability", correct: false },
+            { text: "abandon both consistency and availability", correct: false },
+            { text: "ignore consistency, availability, and partitions", correct: false }
+          ],
+          explain: "When the network splits, you either refuse writes to stay consistent (CP) or keep serving and risk divergence (AP). You can't have both during the partition."
+        },
+        {
+          prompt: "PACELC adds the insight that even with NO partition, you trade…",
+          options: [
+            { text: "latency against consistency on every request", correct: true },
+            { text: "storage against bandwidth on every request", correct: false },
+            { text: "security against availability on every request", correct: false },
+            { text: "throughput against durability on every request", correct: false }
+          ],
+          explain: "PACELC: if Partition → A or C; Else → Latency vs Consistency. Cross-region, syncing for consistency costs latency; acking locally is fast but eventually consistent."
+        }
+      ]
+    });
+  </script>
+
+  <h2>Read this next (primary source)</h2>
+  <p>
+    <strong>Kleppmann, <em>DDIA</em>, Chapter 5 (multi-leader &amp; leaderless) and Chapter 9 (consistency &amp; consensus)</strong> are the authority. For an interview-sized overview, ByteByteGo’s <a href="https://blog.bytebytego.com/p/how-to-choose-a-replication-strategy">“How to Choose a Replication Strategy”</a> maps the topologies cleanly.
+  </p>
+
+  <div class="ask">
+    <span class="label">I’m your teacher — ask me.</span>
+    Want to take a system global live — “users in the EU must see their own posts instantly, US users eventually” — and pick topology + quorum + conflict strategy together? Or go deeper on CRDTs or consensus (Raft/Paxos)? Ask.
+  </div>
+
+</main>
+
+<footer class="lesson-foot wrap">
+  <div class="foot-links">
+    <a href="../reference/multi-region.html">📄 Reference: Multi-Region &amp; Consistency</a>
+    <a href="0008-async-queues.html">← Lesson 8</a>
+    <a href="0003-replication.html">↩ Lesson 3 (replication basics)</a>
+    <a href="https://blog.bytebytego.com/p/how-to-choose-a-replication-strategy">↗ Primary source</a>
+  </div>
+  <p class="cite">Up next (Lesson 10): <strong>The interview delivery framework</strong> — the capstone that orchestrates every lesson across the 45 minutes. Sources: DDIA ch. 5 &amp; 9, ByteByteGo.</p>
+</footer>
+
+</body>
+</html>

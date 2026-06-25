@@ -1,0 +1,206 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lesson 10 · The Delivery Framework (Capstone)</title>
+<link rel="stylesheet" href="../assets/styles.css">
+</head>
+<body>
+
+<header class="masthead">
+  <p class="eyebrow">Lesson 10 · Capstone · Systems Design for Interviews</p>
+  <h1>The Delivery Framework</h1>
+  <p class="subtitle">How to run the 45 minutes — and where every lesson plugs in.</p>
+</header>
+
+<main class="wrap">
+
+  <div class="mission">
+    <span class="label">Why this, last</span>
+    You now hold the whole toolkit — ladder, caching, replication, sharding, queues, estimation, multi-region. This lesson is the <strong>conductor</strong>: the structure that turns scattered knowledge into a delivered design. The most common reason mid-level candidates fail isn’t missing knowledge — it’s <strong>failing to deliver a working system</strong>, through poor structure and prioritization. <span class="cite">(<a href="https://www.hellointerview.com/learn/system-design/in-a-hurry/delivery">Hello Interview</a>)</span>
+  </div>
+
+  <div class="win">
+    <span class="label">Your win today</span>
+    You can drive any prompt through <strong>five steps with sane timing</strong>, let the <strong>requirements steer every later choice</strong>, and know exactly which earlier lesson to reach for at each moment.
+  </div>
+
+  <h2>The five steps</h2>
+  <figure>
+    <svg viewBox="0 0 780 300" role="img" aria-label="Five-step interview timeline: Requirements (~5m), Estimate (~3m when needed), API and Data (~5m), High-level design (~12m), Deep dives (~15m). Non-functional requirements from step one steer the deep dives in step five.">
+      <defs>
+        <marker id="ah" markerWidth="9" markerHeight="9" refX="7.5" refY="4" orient="auto">
+          <path d="M0,0 L9,4 L0,8 z" fill="#666"></path>
+        </marker>
+        <style>
+          .b { rx:6; ry:6; stroke-width:1.5; }
+          .s1 { fill:#f7e9e7; stroke:#9a2c1d; }
+          .s2 { fill:#f3f2e9; stroke:#244a7a; }
+          .s3 { fill:#eef0f5; stroke:#244a7a; }
+          .s4 { fill:#e7f3ec; stroke:#1f6f54; }
+          .s5 { fill:#e7f3ec; stroke:#1f6f54; }
+          .num { font-family: ui-monospace, Menlo, monospace; font-size:13px; font-weight:700; text-anchor:middle; }
+          .lbl { font-family: ui-monospace, Menlo, monospace; font-size:11px; fill:#141414; text-anchor:middle; }
+          .sub { font-family: ui-monospace, Menlo, monospace; font-size:9px; fill:#6b6b6b; text-anchor:middle; }
+          .feed { font-family: ui-monospace, Menlo, monospace; font-size:9px; fill:#244a7a; text-anchor:middle; }
+          .edge { stroke:#666; stroke-width:1.6; fill:none; marker-end:url(#ah); }
+          .steer { stroke:#9a2c1d; stroke-width:1.6; fill:none; stroke-dasharray:5 3; marker-end:url(#ah); }
+        </style>
+      </defs>
+
+      <rect class="b s1" x="16"  y="60" width="138" height="72"></rect>
+      <text class="num" x="85" y="84">1 · Requirements</text>
+      <text class="sub" x="85" y="102">~5m</text>
+      <text class="sub" x="85" y="116">FRs + NFRs · top 2–3</text>
+
+      <rect class="b s2" x="170" y="60" width="138" height="72"></rect>
+      <text class="num" x="239" y="84">2 · Estimate</text>
+      <text class="sub" x="239" y="102">~3m · when it decides</text>
+      <text class="feed" x="239" y="118">↳ Lesson 7</text>
+
+      <rect class="b s3" x="324" y="60" width="138" height="72"></rect>
+      <text class="num" x="393" y="84">3 · API + Data</text>
+      <text class="sub" x="393" y="102">~5m</text>
+      <text class="sub" x="393" y="116">entities · endpoints</text>
+
+      <rect class="b s4" x="478" y="60" width="138" height="72"></rect>
+      <text class="num" x="547" y="84">4 · High-level</text>
+      <text class="sub" x="547" y="102">~12m · the diagram</text>
+      <text class="feed" x="547" y="118">↳ Lessons 1–3</text>
+
+      <rect class="b s5" x="632" y="60" width="132" height="72"></rect>
+      <text class="num" x="698" y="84">5 · Deep dives</text>
+      <text class="sub" x="698" y="102">~15m · bottlenecks</text>
+      <text class="feed" x="698" y="118">↳ L2,3,6,8,9</text>
+
+      <path class="edge" d="M154,96 L170,96"></path>
+      <path class="edge" d="M308,96 L324,96"></path>
+      <path class="edge" d="M462,96 L478,96"></path>
+      <path class="edge" d="M616,96 L632,96"></path>
+
+      <!-- requirements steer deep dive -->
+      <path class="steer" d="M85,132 C 85,230 698,230 698,134"></path>
+      <text class="lbl" x="390" y="226" fill="#9a2c1d">non-functional requirements steer the deep dive</text>
+
+      <text class="sub" x="390" y="270" style="font-size:11px; fill:#141414;">Requirements drive everything. Don’t draw a box until you know what it’s for.</text>
+    </svg>
+    <figcaption>One pass, left to right — but the requirements you set in step 1 are the rudder for steps 4 and 5.</figcaption>
+  </figure>
+
+  <ol>
+    <li><strong>Requirements (~5m).</strong> <em>Functional</em> = “users should be able to…”. <em>Non-functional</em> = “the system should be… (highly available / low-latency / read-heavy)”. <strong>Pick the top 2–3</strong> — you can’t build everything.</li>
+    <li><strong>Estimate (~3m, only when it decides something).</strong> Do the math that answers “one node or many?” — not numbers for show. <a href="0007-estimation.html">Lesson 7.</a></li>
+    <li><strong>API &amp; data model (~5m).</strong> A couple of endpoints and the core entities. This pins down the contract before you draw.</li>
+    <li><strong>High-level design (~12m).</strong> Draw the box diagram — client → load balancer → services → cache / DB / queue — and walk the happy path. <strong>Collaborate</strong>; get the interviewer to nod. <a href="0001-scaling-ladder.html">Lesson 1’s ladder</a> is your component menu.</li>
+    <li><strong>Deep dives (~15m).</strong> The interviewer pushes on bottlenecks. Now you deploy the toolkit — <em>chosen by the non-functionals.</em></li>
+  </ol>
+
+  <h2>The one principle: requirements drive everything</h2>
+  <p>Every scaling tool you’ve learned is an <em>answer to a non-functional requirement</em>. Let the requirements pick the tool:</p>
+  <table>
+    <tr><th>If the requirement is…</th><th>Reach for…</th></tr>
+    <tr><td class="read-cell">Read-heavy / low-latency reads</td><td><a href="0002-caching.html">cache</a> + <a href="0003-replication.html">read replicas</a> + CDN</td></tr>
+    <tr><td class="write-cell">Write-heavy / huge storage</td><td><a href="0006-sharding.html">sharding</a> + <a href="0008-async-queues.html">queues</a></td></tr>
+    <tr><td>Slow / spiky background work</td><td><a href="0008-async-queues.html">message queue</a> + idempotent workers</td></tr>
+    <tr><td>Global users / region resilience</td><td><a href="0009-multi-region.html">multi-region</a> + a consistency choice</td></tr>
+    <tr><td>“How big is it?”</td><td><a href="0007-estimation.html">estimate</a> → one node or many?</td></tr>
+  </table>
+
+  <h2>The failure modes (avoid these)</h2>
+  <ul>
+    <li><strong>Drawing before scoping</strong> — boxes with no requirement behind them.</li>
+    <li><strong>Over-engineering</strong> — sharding 3 writes/s. <a href="0004-url-shortener.html">Right-size</a> to the numbers.</li>
+    <li><strong>No prioritization</strong> — chasing feature #7 while the core isn’t built.</li>
+    <li><strong>Silence</strong> — not thinking out loud or collaborating with the interviewer.</li>
+  </ul>
+
+  <!-- ===================== QUIZ ===================== -->
+  <div class="quiz" data-quiz></div>
+  <script src="../assets/quiz.js"></script>
+  <script>
+    Quiz.render(document.currentScript.previousElementSibling, {
+      title: "Run the room from memory",
+      questions: [
+        {
+          prompt: "The very first thing to do in the interview is…",
+          options: [
+            { text: "clarify functional and non-functional requirements", correct: true },
+            { text: "draw the database schema immediately", correct: false },
+            { text: "name a trendy technology stack", correct: false },
+            { text: "start sharding the main database", correct: false }
+          ],
+          explain: "Requirements first — functional ('users should be able to…') and non-functional ('the system should be…'), then pick the top 2–3. Everything later hangs off this."
+        },
+        {
+          prompt: "The most common reason mid-level candidates fail is…",
+          options: [
+            { text: "failing to deliver a working system", correct: true },
+            { text: "not knowing enough obscure database internals", correct: false },
+            { text: "drawing diagrams that look too simple", correct: false },
+            { text: "using the wrong programming language entirely", correct: false }
+          ],
+          explain: "It's structure and prioritization, not trivia. Candidates who never assemble a coherent working design — or chase minor features — lose, even when they know the pieces."
+        },
+        {
+          prompt: "Which scaling tools you reach for is driven mainly by…",
+          options: [
+            { text: "the system's stated non-functional requirements", correct: true },
+            { text: "the interviewer's favorite trendy technology", correct: false },
+            { text: "the programming language you prefer", correct: false },
+            { text: "the number of whiteboard markers", correct: false }
+          ],
+          explain: "Read-heavy → cache/replicas; write-heavy → shard/queue; global → multi-region. Each tool answers a non-functional requirement, so the requirements pick the tools."
+        },
+        {
+          prompt: "You should pause to do estimation when…",
+          options: [
+            { text: "a number will drive a design decision", correct: true },
+            { text: "the interview has only barely just started", correct: false },
+            { text: "you simply want to fill some empty time", correct: false },
+            { text: "the interviewer leaves the whole entire room", correct: false }
+          ],
+          explain: "Estimate when the math changes the design — 'does a day of data fit in memory?', 'one shard or many?'. Skip ritual upfront calculations that decide nothing."
+        },
+        {
+          prompt: "In the deep-dive phase, the interviewer mainly wants you to…",
+          options: [
+            { text: "find bottlenecks and improve the design", correct: true },
+            { text: "rewrite the entire system from scratch", correct: false },
+            { text: "memorize every single database configuration flag", correct: false },
+            { text: "stop talking and finish very quickly", correct: false }
+          ],
+          explain: "Deep dives are where you identify bottlenecks and apply the toolkit — caching, replication, sharding, queues, multi-region — justified by the requirements."
+        }
+      ]
+    });
+  </script>
+
+  <h2>You’ve finished the core course</h2>
+  <p>Ten lessons: the <a href="0001-scaling-ladder.html">ladder</a>, <a href="0002-caching.html">caching</a>, <a href="0003-replication.html">replication</a>, a <a href="0004-url-shortener.html">worked design</a>, the <a href="0005-hashing-encoding-random.html">hashing/encoding clarifier</a>, <a href="0006-sharding.html">sharding</a>, <a href="0007-estimation.html">estimation</a>, <a href="0008-async-queues.html">queues</a>, <a href="0009-multi-region.html">multi-region</a>, and this framework. That’s a complete foundation for a 45-minute interview.</p>
+  <p>What remains is <strong>reps</strong>: drive full designs out loud against this framework until it’s automatic. The reference sheets are your in-interview cheat-sheets; the quizzes are your spaced review.</p>
+
+  <h2>Read this next (primary source)</h2>
+  <p>
+    <strong>Hello Interview — “System Design Delivery Framework”</strong> (<a href="https://www.hellointerview.com/learn/system-design/in-a-hurry/delivery">read it →</a>) and <strong>ByteByteGo — “A Framework for System Design Interviews”</strong> (<a href="https://bytebytego.com/courses/system-design-interview/a-framework-for-system-design-interviews">read it →</a>). Then book mock reps.
+  </p>
+
+  <div class="ask">
+    <span class="label">I’m your teacher — ask me.</span>
+    I’ll run you through a <strong>full timed mock</strong> against this framework — pick a system (news feed, chat, rate limiter, ride-share) and I’ll play interviewer, push on the deep dives, and score your delivery. Say the word.
+  </div>
+
+</main>
+
+<footer class="lesson-foot wrap">
+  <div class="foot-links">
+    <a href="../index.html">🏠 Course index</a>
+    <a href="../reference/delivery-framework.html">📄 Reference: Delivery Framework</a>
+    <a href="0009-multi-region.html">← Lesson 9</a>
+    <a href="https://www.hellointerview.com/learn/system-design/in-a-hurry/delivery">↗ Primary source</a>
+  </div>
+  <p class="cite">Course complete. Next phase: mock interviews + worked case studies (news feed, chat, rate limiter). Sources: Hello Interview, ByteByteGo.</p>
+</footer>
+
+</body>
+</html>

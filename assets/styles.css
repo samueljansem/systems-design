@@ -1,0 +1,269 @@
+/* ============================================================
+   Systems Design Course — shared stylesheet
+   One look across every lesson and reference doc.
+   Tufte-inspired: warm paper, serif body, generous margins,
+   restrained accents, and clean print output.
+   ============================================================ */
+
+:root {
+  --paper:      #fffff8;
+  --ink:        #141414;
+  --muted:      #6b6b6b;
+  --rule:       #e3e2d6;
+  --accent:     #9a2c1d;   /* rust — used sparingly for emphasis */
+  --accent-2:   #244a7a;   /* indigo — structural highlights */
+  --read:       #1f6f54;   /* green — read-path elements */
+  --write:      #9a2c1d;   /* rust  — write-path elements */
+  --code-bg:    #f3f2e9;
+  --ok-bg:      #e7f3ec;
+  --ok-bd:      #1f6f54;
+  --no-bg:      #f7e9e7;
+  --no-bd:      #9a2c1d;
+  --maxw:       760px;
+}
+
+* { box-sizing: border-box; }
+
+html { -webkit-text-size-adjust: 100%; }
+
+body {
+  margin: 0;
+  padding: 0 1.25rem 6rem;
+  background: var(--paper);
+  color: var(--ink);
+  font-family: "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, "Times New Roman", serif;
+  font-size: 19px;
+  line-height: 1.55;
+  font-feature-settings: "kern" 1, "liga" 1, "onum" 1;
+}
+
+.wrap { max-width: var(--maxw); margin: 0 auto; }
+
+/* ---- Masthead ------------------------------------------------ */
+.masthead {
+  max-width: var(--maxw);
+  margin: 0 auto;
+  padding: 3rem 0 1.25rem;
+  border-bottom: 1px solid var(--rule);
+}
+.eyebrow {
+  font-family: ui-monospace, "SF Mono", "Cascadia Mono", Menlo, Consolas, monospace;
+  font-size: 0.72rem;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--accent);
+  margin: 0 0 0.5rem;
+}
+h1 {
+  font-weight: 600;
+  font-size: 2.2rem;
+  line-height: 1.12;
+  margin: 0 0 0.4rem;
+  letter-spacing: -0.01em;
+}
+.subtitle {
+  font-style: italic;
+  color: var(--muted);
+  font-size: 1.12rem;
+  margin: 0;
+}
+
+/* ---- Typography --------------------------------------------- */
+h2 {
+  font-weight: 600;
+  font-size: 1.45rem;
+  margin: 2.6rem 0 0.6rem;
+  letter-spacing: -0.005em;
+}
+h3 {
+  font-weight: 600;
+  font-size: 1.12rem;
+  margin: 1.8rem 0 0.4rem;
+}
+p { margin: 0.7rem 0; }
+a { color: var(--accent-2); text-decoration: none; border-bottom: 1px solid rgba(36,74,122,0.3); }
+a:hover { border-bottom-color: var(--accent-2); }
+strong { font-weight: 600; }
+em { font-style: italic; }
+small { font-size: 0.82rem; color: var(--muted); }
+
+ul, ol { padding-left: 1.4rem; }
+li { margin: 0.3rem 0; }
+
+code {
+  font-family: ui-monospace, "SF Mono", "Cascadia Mono", Menlo, Consolas, monospace;
+  font-size: 0.84em;
+  background: var(--code-bg);
+  padding: 0.08em 0.35em;
+  border-radius: 3px;
+}
+
+/* ---- The mission tie-in band -------------------------------- */
+.mission {
+  margin: 1.6rem 0 0;
+  padding: 0.9rem 1.1rem;
+  background: #f6f5ea;
+  border-left: 3px solid var(--accent-2);
+  font-size: 0.95rem;
+}
+.mission .label {
+  font-family: ui-monospace, monospace;
+  font-size: 0.66rem;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--accent-2);
+  display: block;
+  margin-bottom: 0.2rem;
+}
+
+/* ---- The "one win" callout ---------------------------------- */
+.win {
+  margin: 1.4rem 0;
+  padding: 1rem 1.2rem;
+  border: 1px solid var(--rule);
+  border-top: 3px solid var(--accent);
+  background: #fff;
+}
+.win .label {
+  font-family: ui-monospace, monospace;
+  font-size: 0.66rem;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--accent);
+  display: block;
+  margin-bottom: 0.25rem;
+}
+
+/* ---- Sidenote / aside --------------------------------------- */
+.note {
+  margin: 1.1rem 0;
+  padding: 0.6rem 0 0.6rem 1rem;
+  border-left: 2px solid var(--rule);
+  color: var(--muted);
+  font-size: 0.92rem;
+}
+
+/* ---- Citations ---------------------------------------------- */
+.cite { font-size: 0.82rem; color: var(--muted); }
+.cite a { color: var(--muted); border-bottom: 1px dotted #bbb; }
+
+/* ---- Tables ------------------------------------------------- */
+table { border-collapse: collapse; width: 100%; margin: 1.2rem 0; font-size: 0.92rem; }
+th, td { text-align: left; padding: 0.5rem 0.7rem; border-bottom: 1px solid var(--rule); vertical-align: top; }
+th { font-weight: 600; border-bottom: 2px solid var(--ink); }
+.read-cell { color: var(--read); font-weight: 600; }
+.write-cell { color: var(--write); font-weight: 600; }
+
+/* ---- The scaling ladder ------------------------------------- */
+.ladder { counter-reset: rung; margin: 1.5rem 0; padding: 0; list-style: none; }
+.ladder > li {
+  position: relative;
+  margin: 0 0 0.85rem;
+  padding: 0.7rem 0.9rem 0.7rem 3rem;
+  border: 1px solid var(--rule);
+  border-radius: 4px;
+  background: #fff;
+}
+.ladder > li::before {
+  counter-increment: rung;
+  content: counter(rung);
+  position: absolute;
+  left: 0.75rem; top: 0.7rem;
+  width: 1.6rem; height: 1.6rem;
+  background: var(--accent-2);
+  color: #fff;
+  border-radius: 50%;
+  font-family: ui-monospace, monospace;
+  font-size: 0.85rem;
+  display: flex; align-items: center; justify-content: center;
+}
+.ladder .rung-name { font-weight: 600; }
+.ladder .rung-tag {
+  font-family: ui-monospace, monospace;
+  font-size: 0.62rem;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  padding: 0.1rem 0.4rem;
+  border-radius: 3px;
+  margin-left: 0.5rem;
+  vertical-align: 0.12em;
+}
+.tag-read  { background: var(--ok-bg); color: var(--read); }
+.tag-write { background: var(--no-bg); color: var(--write); }
+.tag-both  { background: #eef0f5; color: var(--accent-2); }
+.ladder .bottleneck { display: block; color: var(--muted); font-size: 0.9rem; margin-top: 0.15rem; }
+
+/* ---- Figure / diagram --------------------------------------- */
+figure { margin: 1.8rem 0; }
+figure svg { width: 100%; height: auto; display: block; }
+figcaption { font-size: 0.84rem; color: var(--muted); margin-top: 0.5rem; text-align: center; font-style: italic; }
+.legend { display: flex; gap: 1.2rem; justify-content: center; font-size: 0.8rem; margin-top: 0.4rem; flex-wrap: wrap; }
+.legend span { display: inline-flex; align-items: center; gap: 0.35rem; }
+.legend .dot { width: 0.7rem; height: 0.7rem; border-radius: 2px; display: inline-block; }
+
+/* ---- Quiz (paired with quiz.js) ----------------------------- */
+.quiz {
+  margin: 1.6rem 0;
+  padding: 1.1rem 1.2rem 1.3rem;
+  border: 1px solid var(--rule);
+  border-top: 3px solid var(--accent-2);
+  background: #fff;
+}
+.quiz-head { font-family: ui-monospace, monospace; font-size: 0.66rem; letter-spacing: 0.14em; text-transform: uppercase; color: var(--accent-2); margin-bottom: 0.2rem; }
+.quiz h3 { margin: 0.1rem 0 0.4rem; }
+.quiz-q { margin: 1.3rem 0 0; padding-top: 1.1rem; border-top: 1px solid var(--rule); }
+.quiz-q:first-of-type { border-top: none; padding-top: 0; }
+.quiz-prompt { font-weight: 600; margin: 0 0 0.6rem; }
+.quiz-opt {
+  display: block; width: 100%; text-align: left;
+  font: inherit; font-size: 0.95rem;
+  margin: 0.4rem 0; padding: 0.55rem 0.8rem;
+  background: var(--paper);
+  border: 1px solid var(--rule); border-radius: 4px;
+  cursor: pointer; transition: background 0.12s, border-color 0.12s;
+}
+.quiz-opt:hover:not(:disabled) { background: #f4f3e8; border-color: #cfcdbe; }
+.quiz-opt:disabled { cursor: default; }
+.quiz-opt.correct { background: var(--ok-bg); border-color: var(--ok-bd); }
+.quiz-opt.wrong   { background: var(--no-bg); border-color: var(--no-bd); }
+.quiz-opt .mark { float: right; font-family: ui-monospace, monospace; font-weight: 700; }
+.quiz-opt.correct .mark { color: var(--ok-bd); }
+.quiz-opt.wrong .mark   { color: var(--no-bd); }
+.quiz-explain {
+  margin: 0.5rem 0 0; padding: 0.6rem 0.8rem;
+  background: #f6f5ea; border-left: 2px solid var(--accent-2);
+  font-size: 0.9rem; display: none;
+}
+.quiz-explain.show { display: block; }
+.quiz-score {
+  margin-top: 1.3rem; padding-top: 0.9rem; border-top: 1px solid var(--rule);
+  font-weight: 600; display: none;
+}
+.quiz-score.show { display: block; }
+
+/* ---- Footer nav --------------------------------------------- */
+.lesson-foot { max-width: var(--maxw); margin: 3rem auto 0; padding-top: 1.2rem; border-top: 1px solid var(--rule); }
+.foot-links { display: flex; flex-wrap: wrap; gap: 0.6rem 1.4rem; font-size: 0.92rem; margin: 0.6rem 0; }
+.ask {
+  margin: 1.6rem 0 0; padding: 0.9rem 1.1rem;
+  background: #f6f5ea; border-left: 3px solid var(--accent);
+  font-size: 0.95rem;
+}
+.ask .label { font-weight: 600; color: var(--accent); }
+
+/* ---- Print -------------------------------------------------- */
+@media print {
+  :root { --paper: #fff; }
+  body { font-size: 11pt; padding: 0; }
+  a { color: #000; border: none; }
+  .quiz-opt { cursor: default; }
+  .quiz-explain { display: block; }
+  .ask, .lesson-foot { page-break-inside: avoid; }
+  .ladder > li, .quiz-q, figure { page-break-inside: avoid; }
+}
+
+/* ---- Small screens ------------------------------------------ */
+@media (max-width: 540px) {
+  body { font-size: 17px; }
+  h1 { font-size: 1.8rem; }
+}

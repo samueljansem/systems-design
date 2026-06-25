@@ -1,0 +1,236 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lesson 3 · Replication &amp; Read Replicas</title>
+<link rel="stylesheet" href="../assets/styles.css">
+</head>
+<body>
+
+<header class="masthead">
+  <p class="eyebrow">Lesson 3 · Systems Design for Interviews</p>
+  <h1>Replication</h1>
+  <p class="subtitle">The other half of scaling reads — and the consistency bugs that lag creates.</p>
+</header>
+
+<main class="wrap">
+
+  <div class="mission">
+    <span class="label">Why this, now</span>
+    <a href="0001-scaling-ladder.html">Replication was rung 4</a> — the second <em>“reads are cured by copies”</em> tool, alongside <a href="0002-caching.html">caching</a>. But replicas come with a twist interviewers <em>love</em> to probe: the copies <strong>lag</strong>, and that lag has three famous names. Naming the anomaly <em>and</em> its fix is textbook senior signal.
+  </div>
+
+  <div class="win">
+    <span class="label">Your win today</span>
+    You can describe <strong>single-leader replication</strong>, choose <strong>sync vs async</strong> with the tradeoff out loud, and name the <strong>three replication-lag anomalies</strong> — read-your-writes, monotonic reads, consistent prefix — with a fix for each. Plus what makes <strong>failover</strong> dangerous.
+  </div>
+
+  <h2>The model: one leader, many followers</h2>
+  <p>
+    The dominant model — <em>“99% of applications”</em> — is <strong>single-leader replication</strong>. One node, the <strong>leader</strong> (primary), accepts all <strong>writes</strong>. It streams every change down a <strong>replication log</strong> to its <strong>followers</strong> (read replicas), which apply the changes and serve <strong>reads</strong>. <span class="cite">(<a href="https://www.oreilly.com/library/view/designing-data-intensive-applications/9781491903063/">DDIA</a>, ch. 5)</span>
+  </p>
+  <p>This buys you two things at once: <strong>read capacity</strong> (spread reads over many replicas) and <strong>redundancy</strong> (a replica can be promoted if the leader dies).</p>
+
+  <figure>
+    <svg viewBox="0 0 760 360" role="img" aria-label="Single-leader replication: a client writes to the leader, which streams a replication log asynchronously to two followers that lag slightly; read clients read from the followers. To get read-your-writes, a client reads its own data from the leader.">
+      <defs>
+        <marker id="ah" markerWidth="9" markerHeight="9" refX="7.5" refY="4" orient="auto">
+          <path d="M0,0 L9,4 L0,8 z" fill="#666"></path>
+        </marker>
+        <style>
+          .b { rx: 6; ry: 6; stroke-width: 1.5; }
+          .neutral { fill: #eef0f5; stroke: #244a7a; }
+          .read    { fill: #e7f3ec; stroke: #1f6f54; }
+          .write   { fill: #f7e9e7; stroke: #9a2c1d; }
+          .lbl  { font-family: ui-monospace, Menlo, monospace; font-size: 13px; fill: #141414; text-anchor: middle; }
+          .lbl-sm { font-family: ui-monospace, Menlo, monospace; font-size: 11px; fill: #141414; text-anchor: middle; }
+          .edge { stroke-width: 1.7; fill: none; marker-end: url(#ah); }
+          .e-read  { stroke: #1f6f54; }
+          .e-write { stroke: #9a2c1d; }
+          .e-rep   { stroke: #888; stroke-dasharray: 5 3; }
+          .e-fix   { stroke: #244a7a; stroke-dasharray: 2 3; }
+          .alabel { font-family: ui-monospace, Menlo, monospace; font-size: 11px; }
+        </style>
+      </defs>
+
+      <!-- Write client -->
+      <rect class="b neutral" x="18" y="46" width="150" height="58"></rect>
+      <text class="lbl-sm" x="93" y="71">Client</text>
+      <text class="lbl-sm" x="93" y="89">writes ✎</text>
+
+      <!-- Leader -->
+      <rect class="b write" x="300" y="40" width="170" height="70"></rect>
+      <text class="lbl" x="385" y="70">Leader</text>
+      <text class="lbl-sm" x="385" y="90">(primary)</text>
+
+      <!-- Replicas -->
+      <rect class="b read" x="590" y="26" width="152" height="48"></rect>
+      <text class="lbl-sm" x="666" y="55">Replica</text>
+      <rect class="b read" x="590" y="106" width="152" height="48"></rect>
+      <text class="lbl-sm" x="666" y="135">Replica</text>
+
+      <!-- Read clients -->
+      <rect class="b neutral" x="300" y="250" width="170" height="62"></rect>
+      <text class="lbl-sm" x="385" y="276">Clients</text>
+      <text class="lbl-sm" x="385" y="294">reads 👁</text>
+
+      <!-- write -->
+      <path class="edge e-write" d="M168,74 L300,74"></path>
+      <text class="alabel" x="200" y="66" fill="#9a2c1d">write</text>
+      <!-- replication -->
+      <path class="edge e-rep" d="M470,62 L590,50"></path>
+      <path class="edge e-rep" d="M470,92 L590,130"></path>
+      <text class="alabel" x="486" y="172" fill="#888">replication log →</text>
+      <text class="alabel" x="486" y="188" fill="#9a2c1d">async ⇒ replicas LAG</text>
+      <!-- reads -->
+      <path class="edge e-read" d="M640,72 L468,256"></path>
+      <path class="edge e-read" d="M610,154 L468,266"></path>
+      <text class="alabel" x="560" y="210" fill="#1f6f54">reads</text>
+      <!-- read-your-writes fix -->
+      <path class="edge e-fix" d="M340,250 L355,110"></path>
+      <text class="alabel" x="150" y="300" fill="#244a7a">read-your-writes ⇒ read own data from leader</text>
+    </svg>
+    <figcaption>Writes funnel to the leader; reads spread over replicas that trail it by the <strong>replication lag</strong>. The dotted blue path is the fix for the first anomaly below.</figcaption>
+    <div class="legend">
+      <span><span class="dot" style="background:#9a2c1d"></span> write path</span>
+      <span><span class="dot" style="background:#1f6f54"></span> read path</span>
+      <span><span class="dot" style="background:#888"></span> replication (async)</span>
+    </div>
+  </figure>
+
+  <h2>Sync vs async: who waits?</h2>
+  <p>The one knob that matters most: does the leader <strong>wait</strong> for followers before telling the client “done”?</p>
+  <table>
+    <tr><th>Mode</th><th>Behaviour</th><th>The catch</th></tr>
+    <tr>
+      <td><strong>Asynchronous</strong><br><small>the default</small></td>
+      <td>Leader acks the write immediately; copies to followers in the background.</td>
+      <td class="write-cell">Fast — but a write acked then leader-crash can be <strong>lost</strong> on failover.</td>
+    </tr>
+    <tr>
+      <td><strong>Synchronous</strong></td>
+      <td>Leader waits for a follower to confirm before acking the client.</td>
+      <td>Durable — but one slow/down follower <strong>blocks all writes</strong>.</td>
+    </tr>
+  </table>
+  <p class="note">Real systems compromise with <strong>semi-synchronous</strong>: <em>one</em> follower is synchronous (durability), the rest async (speed). In the interview, default to async and say <em>why</em> you’d make one replica sync.</p>
+
+  <h2>The price of copies: three lag anomalies</h2>
+  <p>Because followers trail the leader, a reader can see weird things. These three have names — use them.</p>
+  <table>
+    <tr><th>Anomaly</th><th>What the user sees</th><th>Standard fix</th></tr>
+    <tr>
+      <td class="read-cell"><strong>Read-your-writes</strong></td>
+      <td>“I posted a comment, refreshed, and it’s gone.”</td>
+      <td>Read a user’s <em>own</em> data from the leader (or for a short window after their write).</td>
+    </tr>
+    <tr>
+      <td class="read-cell"><strong>Monotonic reads</strong></td>
+      <td>Refresh and data moves <em>backward</em> in time (newer, then older).</td>
+      <td>Pin each user to one replica (e.g. hash <code>userID</code> → replica) so they never jump to a more-lagged one.</td>
+    </tr>
+    <tr>
+      <td class="read-cell"><strong>Consistent prefix</strong></td>
+      <td>See an answer before the question — causal order broken.</td>
+      <td>Route causally-related writes through the same partition; or track causal dependencies.</td>
+    </tr>
+  </table>
+
+  <h2>Failover — and why it’s scary</h2>
+  <p>Leader dies → promote a follower to leader and redirect writes. The dangers:</p>
+  <ul>
+    <li><strong>Lost writes:</strong> with async replication, writes the old leader acked but hadn’t shipped are gone.</li>
+    <li><strong>Split brain:</strong> two nodes both think they’re leader and both accept writes — corruption. Prevented by requiring a <strong>majority quorum</strong> to elect a leader, plus an <strong>epoch/generation number</strong> so followers reject the stale leader. <span class="cite">(<a href="https://medium.com/walmartglobaltech/from-single-instance-to-split-brain-a-database-scaling-journey-8b6a27a65023">split-brain explainer</a>)</span></li>
+  </ul>
+
+  <h2>Where this sits on the map</h2>
+  <p><strong>Replication ≠ sharding.</strong> Replication makes <em>copies</em> of the same data (more read capacity + redundancy); <a href="0001-scaling-ladder.html">sharding</a> <em>splits</em> different data across nodes (more write capacity). They’re orthogonal — big systems do both. Two other replication topologies exist — <strong>multi-leader</strong> (writes in several regions) and <strong>leaderless</strong> (Dynamo/Cassandra quorums) — but those belong to the multi-region lesson; single-leader is your default.</p>
+
+  <!-- ===================== QUIZ ===================== -->
+  <div class="quiz" data-quiz></div>
+  <script src="../assets/quiz.js"></script>
+  <script>
+    Quiz.render(document.currentScript.previousElementSibling, {
+      title: "Recall the lag",
+      questions: [
+        {
+          prompt: "In single-leader replication, where do client writes go?",
+          options: [
+            { text: "Only to the leader, which streams them onward", correct: true },
+            { text: "To any replica, which then forwards them along", correct: false },
+            { text: "To every single node at once, fully synchronously", correct: false },
+            { text: "To the nearest replica, chosen by geographic routing", correct: false }
+          ],
+          explain: "All writes funnel to the single leader, which streams changes to followers via the replication log. Replicas are read-only; they don't accept writes."
+        },
+        {
+          prompt: "Your system uses asynchronous replication. The main risk is…",
+          options: [
+            { text: "recently acknowledged writes can be lost on failover", correct: true },
+            { text: "every single write blocks until all replicas confirm", correct: false },
+            { text: "the leader can never be promoted again afterwards", correct: false },
+            { text: "reads will always return data older than writes", correct: false }
+          ],
+          explain: "Async acks the client before followers have the data, so a crash right after an ack can lose those writes when a follower is promoted. (Blocking on confirmation is the SYNC tradeoff.)"
+        },
+        {
+          prompt: "A user posts a comment, refreshes, and their own comment is missing. Which guarantee was violated?",
+          options: [
+            { text: "Read-your-writes consistency, for the writing user", correct: true },
+            { text: "Monotonic reads consistency, across the replicas", correct: false },
+            { text: "Consistent prefix reads, for causal ordering", correct: false },
+            { text: "Strong global consistency, for every reader", correct: false }
+          ],
+          explain: "Read-your-writes (read-after-write) guarantees you always see your OWN latest write. The fix: serve a user's own data from the leader, at least briefly after they write."
+        },
+        {
+          prompt: "Monotonic reads consistency guarantees a user will never…",
+          options: [
+            { text: "see data appear to move backward in time", correct: true },
+            { text: "see their own most recent write get reflected", correct: false },
+            { text: "read any value from a lagging read replica", correct: false },
+            { text: "write to a replica instead of the leader", correct: false }
+          ],
+          explain: "Monotonic reads stops the 'time travels backward' anomaly — hitting a fresh replica then a more-lagged one. The fix: pin a user to a single replica."
+        },
+        {
+          prompt: "Replication and sharding differ how?",
+          options: [
+            { text: "Replication copies data; sharding splits it apart", correct: true },
+            { text: "Replication splits data; sharding copies it around", correct: false },
+            { text: "Both copy data to add more redundancy", correct: false },
+            { text: "Both split data to add write capacity", correct: false }
+          ],
+          explain: "Copies vs splits. Replication = same data on many nodes (scales READS + redundancy). Sharding = different data per node (scales WRITES). Orthogonal; combined in practice."
+        }
+      ]
+    });
+  </script>
+
+  <h2>Read this next (primary source)</h2>
+  <p>
+    The definitive treatment is <strong>Kleppmann, <em>Designing Data-Intensive Applications</em>, Chapter 5 — “Replication.”</strong> It’s where every one of today’s terms comes from.
+    <a href="https://www.oreilly.com/library/view/designing-data-intensive-applications/9781491903063/">The book →</a>
+    For a free, faithful chapter summary to read first, <a href="https://timilearning.com/posts/ddia/part-two/chapter-5/">timilearning’s DDIA ch.5 notes</a> are excellent.
+  </p>
+
+  <div class="ask">
+    <span class="label">I’m your teacher — ask me.</span>
+    Want me to hand you a scenario (“users report their profile edits vanish for a few seconds — what’s happening and how do you fix it?”) and have you diagnose which anomaly it is? Or go deeper on quorums, failover, or multi-leader? Ask away.
+  </div>
+
+</main>
+
+<footer class="lesson-foot wrap">
+  <div class="foot-links">
+    <a href="../reference/replication.html">📄 Reference: Replication &amp; Consistency</a>
+    <a href="../reference/caching-patterns.html">📄 Reference: Caching</a>
+    <a href="0002-caching.html">← Lesson 2</a>
+    <a href="https://timilearning.com/posts/ddia/part-two/chapter-5/">↗ Primary source (DDIA ch.5 notes)</a>
+  </div>
+  <p class="cite">Up next (Lesson 4): <strong>Sharding</strong> — crossing over to <em>write</em>-heavy. Partition keys, hot spots, and re-sharding pain. Sources: DDIA ch. 6, System Design Primer.</p>
+</footer>
+
+</body>
+</html>

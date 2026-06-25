@@ -1,0 +1,265 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lesson 1 · The Scaling Ladder</title>
+<link rel="stylesheet" href="../assets/styles.css">
+</head>
+<body>
+
+<header class="masthead">
+  <p class="eyebrow">Lesson 1 · Systems Design for Interviews</p>
+  <h1>The Scaling Ladder</h1>
+  <p class="subtitle">From one server to millions of users — and the bottleneck each step solves.</p>
+</header>
+
+<main class="wrap">
+
+  <div class="mission">
+    <span class="label">Why this, first</span>
+    Almost every system design interview is some flavour of <em>“take this from one user to many.”</em>
+    The interviewer wants to watch you <strong>add capability only when a bottleneck forces it</strong> — never over-engineer rung 1 into rung 10. This lesson gives you the backbone narrative the rest of the course hangs off.
+  </div>
+
+  <div class="win">
+    <span class="label">Your win today</span>
+    By the end you can <strong>narrate the scaling ladder out loud in three acts</strong> — foundation, scale reads, scale writes &amp; go global — naming the bottleneck before each fix. That alone is a credible answer to <em>“how would you scale this?”</em>
+  </div>
+
+  <h2>The one idea</h2>
+  <p>
+    Scaling is not a pile of clever tricks. It’s a <strong>ladder</strong>: each rung exists only because the rung below it ran into a wall. In the interview you climb it deliberately — “right now a single server is fine; <em>when</em> reads outgrow it, I’d add replicas; <em>when</em> writes outgrow one node, I’d shard.” Saying <em>when</em> is the whole skill.
+  </p>
+
+  <p>Two words unlock the second half of the ladder:</p>
+  <ul>
+    <li><strong>Reads are cured by copies</strong> — replicas, caches, CDNs. Make more places to read from.</li>
+    <li><strong>Writes are cured by splits</strong> — shards, queues. Spread the write load out.</li>
+  </ul>
+  <p class="note">Keep that hook. When the interviewer says “it’s read-heavy,” your hand should already be reaching for replicas and a cache. “Write-heavy” → sharding and a queue.</p>
+
+  <h2>The architecture you’re climbing toward</h2>
+  <figure>
+    <svg viewBox="0 0 760 470" role="img" aria-label="A scaled web architecture: users reach a CDN and load balancer, which fans out to a stateless web tier, which reads from a cache and replicas, writes to a primary database, and offloads slow work to a queue and worker.">
+      <defs>
+        <marker id="ah" markerWidth="9" markerHeight="9" refX="7.5" refY="4" orient="auto">
+          <path d="M0,0 L9,4 L0,8 z" fill="#666"></path>
+        </marker>
+        <style>
+          .b { rx: 6; ry: 6; stroke-width: 1.5; }
+          .neutral { fill: #eef0f5; stroke: #244a7a; }
+          .read    { fill: #e7f3ec; stroke: #1f6f54; }
+          .write   { fill: #f7e9e7; stroke: #9a2c1d; }
+          .user    { fill: #ffffff; stroke: #141414; }
+          .lbl  { font-family: ui-monospace, Menlo, monospace; font-size: 12.5px; fill: #141414; text-anchor: middle; }
+          .lbl-sm { font-family: ui-monospace, Menlo, monospace; font-size: 10px; fill: #141414; text-anchor: middle; }
+          .edge { stroke-width: 1.6; fill: none; marker-end: url(#ah); }
+          .e-read  { stroke: #1f6f54; }
+          .e-write { stroke: #9a2c1d; }
+          .e-plain { stroke: #666; }
+          .e-rep   { stroke: #888; stroke-dasharray: 4 3; }
+          .tier { font-family: ui-monospace, Menlo, monospace; font-size: 10px; fill: #6b6b6b; text-anchor: middle; }
+          .alabel { font-family: ui-monospace, Menlo, monospace; font-size: 10px; }
+        </style>
+      </defs>
+
+      <!-- Users -->
+      <rect class="b user" x="8"  y="198" width="84" height="56"></rect>
+      <text class="lbl" x="50" y="230">Users</text>
+
+      <!-- CDN -->
+      <rect class="b read" x="140" y="36" width="104" height="44"></rect>
+      <text class="lbl" x="192" y="63">CDN</text>
+
+      <!-- Load Balancer -->
+      <rect class="b neutral" x="140" y="196" width="104" height="60"></rect>
+      <text class="lbl" x="192" y="222">Load</text>
+      <text class="lbl" x="192" y="240">Balancer</text>
+
+      <!-- Web tier -->
+      <text class="tier" x="360" y="118">web tier · stateless · ×N</text>
+      <rect class="b neutral" x="300" y="128" width="120" height="38"></rect>
+      <text class="lbl" x="360" y="152">Web</text>
+      <rect class="b neutral" x="300" y="206" width="120" height="38"></rect>
+      <text class="lbl" x="360" y="230">Web</text>
+      <rect class="b neutral" x="300" y="284" width="120" height="38"></rect>
+      <text class="lbl" x="360" y="308">Web</text>
+
+      <!-- Cache -->
+      <rect class="b read" x="478" y="120" width="110" height="44"></rect>
+      <text class="lbl" x="533" y="147">Cache</text>
+
+      <!-- Queue -->
+      <rect class="b write" x="478" y="330" width="110" height="44"></rect>
+      <text class="lbl" x="533" y="357">Queue</text>
+
+      <!-- DB primary -->
+      <rect class="b write" x="628" y="120" width="124" height="42"></rect>
+      <text class="lbl" x="690" y="146">DB primary</text>
+
+      <!-- Replicas -->
+      <rect class="b read" x="628" y="176" width="124" height="36"></rect>
+      <text class="lbl-sm" x="690" y="199">Replica</text>
+      <rect class="b read" x="628" y="220" width="124" height="36"></rect>
+      <text class="lbl-sm" x="690" y="243">Replica</text>
+
+      <!-- Worker -->
+      <rect class="b write" x="628" y="330" width="124" height="44"></rect>
+      <text class="lbl-sm" x="690" y="350">Worker</text>
+      <text class="lbl-sm" x="690" y="364">→ shards</text>
+
+      <!-- Edges -->
+      <!-- users -> LB -->
+      <path class="edge e-plain" d="M92,226 L140,226"></path>
+      <!-- users -> CDN (static) -->
+      <path class="edge e-read" d="M92,210 L140,66"></path>
+      <text class="alabel" x="104" y="135" fill="#1f6f54">static</text>
+      <!-- LB -> web (fan) -->
+      <path class="edge e-plain" d="M244,222 L300,150"></path>
+      <path class="edge e-plain" d="M244,226 L300,225"></path>
+      <path class="edge e-plain" d="M244,230 L300,300"></path>
+      <!-- web -> cache (read) -->
+      <path class="edge e-read" d="M420,200 L478,150"></path>
+      <text class="alabel" x="452" y="168" fill="#1f6f54">read</text>
+      <!-- web -> replica (read) -->
+      <path class="edge e-read" d="M420,222 L628,210"></path>
+      <text class="alabel" x="556" y="206" fill="#1f6f54">read</text>
+      <!-- web -> primary (write) -->
+      <path class="edge e-write" d="M420,214 L628,150"></path>
+      <text class="alabel" x="556" y="168" fill="#9a2c1d">write</text>
+      <!-- web -> queue (async) -->
+      <path class="edge e-write" d="M420,300 L478,348"></path>
+      <text class="alabel" x="438" y="345" fill="#9a2c1d">async</text>
+      <!-- queue -> worker -->
+      <path class="edge e-plain" d="M588,352 L628,352"></path>
+      <!-- primary -> replicas (replication) -->
+      <path class="edge e-rep" d="M666,162 L666,176"></path>
+      <path class="edge e-rep" d="M712,162 L712,220"></path>
+      <text class="alabel" x="690" y="296" fill="#888" text-anchor="middle">replicate ↑</text>
+    </svg>
+    <figcaption>The “fully grown” shape. You don’t draw it all at once — you arrive here one bottleneck at a time.</figcaption>
+    <div class="legend">
+      <span><span class="dot" style="background:#1f6f54"></span> read path (copies)</span>
+      <span><span class="dot" style="background:#9a2c1d"></span> write path (splits)</span>
+      <span><span class="dot" style="background:#244a7a"></span> routing / compute</span>
+    </div>
+  </figure>
+
+  <h2>The three acts</h2>
+
+  <h3>Act 1 — Foundation <span class="rung-tag tag-both">both</span></h3>
+  <p>Start with everything on <strong>one server</strong> (app + database). First bottleneck: that box is a single point of failure with a finite ceiling. The fixes, in order:</p>
+  <ul>
+    <li><strong>Split the data tier</strong> onto its own machine, so web and database scale independently.</li>
+    <li>Put a <strong>load balancer</strong> in front of <strong>several web servers</strong>. Now one server failing is invisible, and you add capacity by adding boxes — <strong>horizontal scaling</strong>, the path to millions. (Contrast <strong>vertical scaling</strong>: just buy a bigger box — simple, but it has a hard ceiling and stays a single point of failure.)</li>
+    <li>Keep the web tier <strong>stateless</strong> — no user session pinned to one server — so <em>any</em> server can handle <em>any</em> request. This is the quiet prerequisite for everything above.</li>
+  </ul>
+
+  <h3>Act 2 — Scale reads <span class="rung-tag tag-read">reads = copies</span></h3>
+  <p>Traffic grows; the database’s read load is the new wall. Add copies:</p>
+  <ul>
+    <li><strong>Replication</strong> — one <em>primary</em> takes writes; <em>replicas</em> serve reads (and stand by for failover).</li>
+    <li><strong>Cache</strong> — an in-memory store (e.g. Redis) in front of the DB for hot, repeated reads.</li>
+    <li><strong>CDN</strong> — push static assets and content to edge servers near each user.</li>
+  </ul>
+  <p class="note">The price of copies is <strong>staleness</strong>: replicas lag the primary, caches can serve old data. Naming that tradeoff unprompted is exactly what senior signal sounds like.</p>
+
+  <h3>Act 3 — Scale writes &amp; go global <span class="rung-tag tag-write">writes = splits</span></h3>
+  <p>Eventually a single primary can’t absorb the <em>write</em> volume, and one region isn’t close enough to every user. Split the load:</p>
+  <ul>
+    <li><strong>Message queue</strong> — enqueue slow or spiky work; workers process it asynchronously so requests stay fast.</li>
+    <li><strong>Sharding</strong> — partition the data across many database nodes by a shard key. The big write-scaling move, and the hardest: watch for <em>hot spots</em> and painful <em>re-sharding</em>.</li>
+    <li><strong>Multiple data centers</strong> — geo-route users to the nearest region and replicate across regions, trading away easy consistency for latency and resilience.</li>
+  </ul>
+
+  <p>The full 10-rung enumeration — with the exact bottleneck on each rung — lives on your printable
+  <a href="../reference/scaling-ladder.html">Scaling Ladder reference sheet</a>. Use this lesson to understand it; use that sheet to revise it.</p>
+
+  <!-- ===================== QUIZ ===================== -->
+  <div class="quiz" data-quiz></div>
+  <script src="../assets/quiz.js"></script>
+  <script>
+    Quiz.render(document.currentScript.previousElementSibling, {
+      title: "Climb it from memory",
+      questions: [
+        {
+          prompt: "You add a load balancer in front of two web servers. What does this primarily buy you?",
+          options: [
+            { text: "Redundancy and spreading traffic across servers", correct: true },
+            { text: "Faster individual database write transactions occurring", correct: false },
+            { text: "A smaller total storage footprint per machine", correct: false },
+            { text: "Stronger data consistency across the geographic regions", correct: false }
+          ],
+          explain: "A load balancer fronts N web servers: traffic is spread, and any one server can die without users noticing. It does nothing for write speed, storage, or consistency."
+        },
+        {
+          prompt: "Scaling horizontally means…",
+          options: [
+            { text: "adding more machines to share the load", correct: true },
+            { text: "adding more CPU and RAM per machine", correct: false },
+            { text: "moving the whole system onto faster machines", correct: false },
+            { text: "reducing the total number of running machines", correct: false }
+          ],
+          explain: "Horizontal = scale OUT (more boxes), the path to millions. Vertical = scale UP (a bigger box): simple but hard-ceilinged and still a single point of failure."
+        },
+        {
+          prompt: "The app is read-heavy (many reads, few writes). Which combo most directly scales reads?",
+          options: [
+            { text: "Read replicas, a cache, and a CDN", correct: true },
+            { text: "Write sharding plus a durable message queue", correct: false },
+            { text: "Two-phase commit plus synchronous distributed writes", correct: false },
+            { text: "Vertical scaling plus much bigger disk drives", correct: false }
+          ],
+          explain: "Reads are cured by COPIES: replicas, caches, CDNs. Sharding and queues are write-scaling tools — reaching for them on a read-heavy system is a classic miss."
+        },
+        {
+          prompt: "Why keep the web tier stateless (no session stored on the server)?",
+          options: [
+            { text: "So any server can handle any request", correct: true },
+            { text: "So the database never needs any replicas", correct: false },
+            { text: "So each user always hits one server", correct: false },
+            { text: "So writes become faster than reads do", correct: false }
+          ],
+          explain: "If a user's session lives on one specific server, you can't freely add/remove servers or survive a failure. Statelessness (shared session store) is the prerequisite for real horizontal scaling."
+        },
+        {
+          prompt: "A single primary database can't keep up with write volume. The standard fix is to…",
+          options: [
+            { text: "shard the data across multiple database nodes", correct: true },
+            { text: "add more read replicas behind the primary", correct: false },
+            { text: "place a CDN in front of the everything", correct: false },
+            { text: "cache every query result in application memory", correct: false }
+          ],
+          explain: "Writes are cured by SPLITS: sharding partitions writes across nodes. Replicas and caches scale READS — they don't relieve write pressure on the primary."
+        }
+      ]
+    });
+  </script>
+
+  <h2>Read this next (primary source)</h2>
+  <p>
+    The single best treatment of this exact topic is <strong>Alex Xu, <em>System Design Interview</em> Vol. 1, Chapter 1 — “Scale From Zero to Millions of Users.”</strong>
+    It walks the same ladder with more detail on each rung.
+    <a href="https://bytebytego.com/courses/system-design-interview/scale-from-zero-to-millions-of-users">Read it on ByteByteGo →</a>
+    For the <em>why</em> behind replication and partitioning, the authority is Kleppmann’s <a href="https://www.oreilly.com/library/view/designing-data-intensive-applications/9781491903063/"><em>Designing Data-Intensive Applications</em></a>, chapters 5–6 — but save that for the read- and write-heavy deep-dives.
+  </p>
+
+  <div class="ask">
+    <span class="label">I’m your teacher — ask me.</span>
+    Stuck on any rung? Want me to grill you on “design X” using this ladder, or go deeper on replication, sharding, or multi-region? Just ask in the chat. Confusion is the signal we’re at the right difficulty.
+  </div>
+
+</main>
+
+<footer class="lesson-foot wrap">
+  <div class="foot-links">
+    <a href="../reference/scaling-ladder.html">📄 Reference: The Scaling Ladder</a>
+    <a href="https://bytebytego.com/courses/system-design-interview/scale-from-zero-to-millions-of-users">↗ Primary source (Alex Xu, Ch. 1)</a>
+    <a href="../MISSION.md">🎯 Mission</a>
+  </div>
+  <p class="cite">Up next (Lesson 2): <strong>Scaling reads</strong> — caching strategies, read replicas, and the staleness tradeoff. Sources grounded in ByteByteGo Ch.1, DDIA chs. 5–6, and the System Design Primer.</p>
+</footer>
+
+</body>
+</html>

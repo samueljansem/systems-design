@@ -1,0 +1,194 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lesson 7 · Back-of-the-Envelope Estimation</title>
+<link rel="stylesheet" href="../assets/styles.css">
+</head>
+<body>
+
+<header class="masthead">
+  <p class="eyebrow">Lesson 7 · Systems Design for Interviews</p>
+  <h1>Back-of-the-Envelope Estimation</h1>
+  <p class="subtitle">A handful of memorized numbers that size the whole system.</p>
+</header>
+
+<main class="wrap">
+
+  <div class="mission">
+    <span class="label">Why this, now</span>
+    You already did this once — turning <a href="0004-url-shortener.html">“1,000 reads/min”</a> into “one node, no sharding.” That move <em>is</em> estimation, and it’s how interviewers check you reason with numbers instead of vibes. The trick is a tiny set of anchors you can recall instantly, then a three-line recipe.
+  </div>
+
+  <div class="win">
+    <span class="label">Your win today</span>
+    You can convert “X per day” to QPS in your head, size storage and the latency budget, and use the result to answer the only question that matters: <strong>does this fit on one node, or must it scale out?</strong>
+  </div>
+
+  <h2>When to do it (Hello Interview’s rule)</h2>
+  <p>Don’t grind numbers upfront for show. <strong>Estimate when a number drives a decision</strong> — “is it one cache or a sharded fleet?”, “does a day of data fit in memory?”. Tell the interviewer you’ll do math <em>as it becomes relevant</em>. <span class="cite">(<a href="https://www.hellointerview.com/learn/system-design/in-a-hurry/delivery">Hello Interview</a>)</span></p>
+
+  <h2>The anchors to memorize</h2>
+
+  <h3>Time → throughput</h3>
+  <ul>
+    <li>A day ≈ <strong>86,400 s ≈ 100,000 s</strong>. So <strong>1 M/day ÷ 100 K ≈ 12 QPS</strong> average.</li>
+    <li><strong>Peak ≈ ×2 to ×10</strong> of average — state which multiplier you assume. <span class="cite">(<a href="https://bytebytego.com/courses/system-design-interview/back-of-the-envelope-estimation">ByteByteGo</a>)</span></li>
+    <li>Throughput ceilings: one SQL node ≈ <strong>~10 K writes/s, ~tens-of-K reads/s</strong>; Redis ≈ <strong>~100 K ops/s</strong>.</li>
+  </ul>
+
+  <h3>Storage → bytes (powers of two)</h3>
+  <ul>
+    <li>2¹⁰ = <strong>KB</strong>, 2²⁰ = <strong>MB</strong>, 2³⁰ = <strong>GB</strong>, 2⁴⁰ = <strong>TB</strong>, 2⁵⁰ = <strong>PB</strong>.</li>
+    <li>1 ASCII char = 1 byte; a UUID ≈ 16 B; a “row” of metadata ≈ <strong>~100 B–1 KB</strong>.</li>
+  </ul>
+
+  <h3>Latency ladder</h3>
+  <figure>
+    <svg viewBox="0 0 760 220" role="img" aria-label="A logarithmic latency ladder from 1 nanosecond to 1 second: L1 cache ~1ns, RAM ~100ns, SSD ~100µs, datacenter round trip ~0.5ms, disk seek ~10ms, cross-continent ~150ms.">
+      <defs>
+        <style>
+          .axis { stroke: #244a7a; stroke-width: 1.5; }
+          .tick { stroke: #c9c8ba; stroke-width: 1; }
+          .tlbl { font-family: ui-monospace, Menlo, monospace; font-size: 11px; fill: #6b6b6b; text-anchor: middle; }
+          .stem { stroke: #999; stroke-width: 1; }
+          .ilbl { font-family: ui-monospace, Menlo, monospace; font-size: 10.5px; text-anchor: middle; }
+          .fast { fill: #1f6f54; }
+          .mid  { fill: #244a7a; }
+          .slow { fill: #9a2c1d; }
+        </style>
+      </defs>
+      <!-- axis -->
+      <line class="axis" x1="50" y1="150" x2="715" y2="150"></line>
+      <!-- decade ticks: 1ns(60) 1us(277) 1ms(493) 1s(710) -->
+      <line class="tick" x1="60" y1="146" x2="60" y2="158"></line>
+      <text class="tlbl" x="60" y="174">1 ns</text>
+      <line class="tick" x1="277" y1="146" x2="277" y2="158"></line>
+      <text class="tlbl" x="277" y="174">1 µs</text>
+      <line class="tick" x1="493" y1="146" x2="493" y2="158"></line>
+      <text class="tlbl" x="493" y="174">1 ms</text>
+      <line class="tick" x1="710" y1="146" x2="710" y2="158"></line>
+      <text class="tlbl" x="710" y="174">1 s</text>
+
+      <!-- items -->
+      <line class="stem" x1="60" y1="150" x2="60" y2="92"></line>
+      <circle class="fast" cx="60" cy="90" r="5"></circle>
+      <text class="ilbl fast" x="60" y="80">L1 ~1ns</text>
+
+      <line class="stem" x1="204" y1="150" x2="204" y2="64"></line>
+      <circle class="fast" cx="204" cy="62" r="5"></circle>
+      <text class="ilbl fast" x="204" y="52">RAM ~100ns</text>
+
+      <line class="stem" x1="421" y1="150" x2="421" y2="92"></line>
+      <circle class="mid" cx="421" cy="90" r="5"></circle>
+      <text class="ilbl mid" x="421" y="80">SSD ~100µs</text>
+
+      <line class="stem" x1="472" y1="150" x2="472" y2="40"></line>
+      <circle class="mid" cx="472" cy="38" r="5"></circle>
+      <text class="ilbl mid" x="486" y="30">DC RTT ~0.5ms</text>
+
+      <line class="stem" x1="565" y1="150" x2="565" y2="92"></line>
+      <circle class="slow" cx="565" cy="90" r="5"></circle>
+      <text class="ilbl slow" x="565" y="80">disk seek ~10ms</text>
+
+      <line class="stem" x1="650" y1="150" x2="650" y2="64"></line>
+      <circle class="slow" cx="650" cy="62" r="5"></circle>
+      <text class="ilbl slow" x="650" y="52">cross-cont ~150ms</text>
+    </svg>
+    <figcaption>Log scale. The jumps are huge: <strong>RAM ≈ 100× SSD ≈ 100,000× a network hop.</strong> This is why a <a href="0002-caching.html">cache</a> wins, and why a cross-region round trip is a budget you spend carefully.</figcaption>
+  </figure>
+
+  <h2>The recipe</h2>
+  <ol>
+    <li><strong>QPS</strong> = daily ops ÷ 100 K &nbsp;→&nbsp; peak = ×2–10.</li>
+    <li><strong>Storage</strong> = items/day × size × retention(days) × replication.</li>
+    <li><strong>Bandwidth</strong> = QPS × payload size.</li>
+    <li><strong>Compare to the anchors</strong> → one node, or scale out?</li>
+  </ol>
+  <p class="note"><strong>Worked:</strong> 500 M writes/day → 500M ÷ 100K = <strong>5 K w/s</strong> avg, ~10 K peak — at the edge of one SQL node, so you’d <a href="0006-sharding.html">shard</a>. Storage: 500M × 300 B × 365 × 3 ≈ <strong>~160 TB/yr</strong> — definitely many nodes. The numbers <em>made the decision for you</em>.</p>
+
+  <!-- ===================== QUIZ ===================== -->
+  <div class="quiz" data-quiz></div>
+  <script src="../assets/quiz.js"></script>
+  <script>
+    Quiz.render(document.currentScript.previousElementSibling, {
+      title: "Run the numbers",
+      questions: [
+        {
+          prompt: "To get average QPS, you divide daily requests by…",
+          options: [
+            { text: "~100,000 — the seconds in a day", correct: true },
+            { text: "~1,000 — the minutes in a day", correct: false },
+            { text: "~10,000 — the hours in a week", correct: false },
+            { text: "~1,000,000 — the milliseconds in a minute", correct: false }
+          ],
+          explain: "A day is 86,400 s ≈ 100,000 s. Dividing daily ops by ~100K gives average QPS — a number you should be able to produce instantly."
+        },
+        {
+          prompt: "One million requests per day is roughly what average QPS?",
+          options: [
+            { text: "about 12 requests per second", correct: true },
+            { text: "about 1,200 requests per second", correct: false },
+            { text: "about 120 requests per second", correct: false },
+            { text: "about 1 request per second", correct: false }
+          ],
+          explain: "1,000,000 ÷ 86,400 ≈ 11.6 ≈ 12 QPS average. Peak would be ~2–10× that. Memorize 1M/day ≈ 12 QPS as an anchor."
+        },
+        {
+          prompt: "Reading from RAM vs from SSD differs by roughly…",
+          options: [
+            { text: "two orders of magnitude — ~100×", correct: true },
+            { text: "one order of magnitude — ~10×", correct: false },
+            { text: "five orders of magnitude — ~100000×", correct: false },
+            { text: "no difference at all — ~1×", correct: false }
+          ],
+          explain: "RAM (~100ns) is about 100× faster than SSD (~100µs), and ~100,000× faster than a network hop. These gaps justify caching."
+        },
+        {
+          prompt: "A storage estimate is roughly…",
+          options: [
+            { text: "daily writes times size times retention times replicas", correct: true },
+            { text: "peak QPS times the average request payload size", correct: false },
+            { text: "reads per second divided by cache hit rate", correct: false },
+            { text: "latency times bandwidth times the total replication factor", correct: false }
+          ],
+          explain: "Storage ≈ items/day × bytes-each × retention-days × replication-factor. Forgetting retention or replication is the usual way estimates come out 3–5× low."
+        },
+        {
+          prompt: "The main decision back-of-envelope numbers should drive is…",
+          options: [
+            { text: "whether the system fits one node", correct: true },
+            { text: "which programming language the team picks", correct: false },
+            { text: "the exact cost of cloud hardware", correct: false },
+            { text: "how many engineers the project needs", correct: false }
+          ],
+          explain: "Estimation exists to answer 'one node or many?' — i.e. whether you need replicas, sharding, or a queue at all. It's the bridge from numbers to architecture."
+        }
+      ]
+    });
+  </script>
+
+  <h2>Read this next (primary source)</h2>
+  <p>
+    <strong>ByteByteGo — “Back-of-the-Envelope Estimation”</strong> (<a href="https://bytebytego.com/courses/system-design-interview/back-of-the-envelope-estimation">read it →</a>) for the standard tables, and keep the <a href="https://colin-scott.github.io/personal_website/research/interactive_latency.html">interactive latency numbers</a> open until the ladder is muscle memory.
+  </p>
+
+  <div class="ask">
+    <span class="label">I’m your teacher — ask me.</span>
+    Throw me a system (“design Instagram”) and I’ll have you estimate QPS, storage, and the one-node-or-not call live. Or quiz you on the latency ladder until it’s instant.
+  </div>
+
+</main>
+
+<footer class="lesson-foot wrap">
+  <div class="foot-links">
+    <a href="../reference/estimation.html">📄 Reference: Estimation Cheat Sheet</a>
+    <a href="0006-sharding.html">← Lesson 6</a>
+    <a href="https://bytebytego.com/courses/system-design-interview/back-of-the-envelope-estimation">↗ Primary source</a>
+  </div>
+  <p class="cite">Up next (Lesson 8): <strong>Async &amp; message queues</strong> — finishing the write-heavy toolkit. Sources: ByteByteGo, Hello Interview, latency numbers (Jeff Dean / Colin Scott).</p>
+</footer>
+
+</body>
+</html>

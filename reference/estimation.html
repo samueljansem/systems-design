@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Reference · Estimation Cheat Sheet</title>
+<link rel="stylesheet" href="../assets/styles.css">
+<style>
+  body { font-size: 17px; }
+  .key { font-family: ui-monospace, Menlo, monospace; font-size: 0.82rem; background: var(--code-bg); padding: 0.5rem 0.7rem; border-radius: 4px; margin: 0.3rem 0; }
+</style>
+</head>
+<body>
+
+<header class="masthead">
+  <p class="eyebrow">Reference · Quick sheet</p>
+  <h1>Estimation Cheat Sheet</h1>
+  <p class="subtitle">Memorize these. Then the math is three lines.</p>
+</header>
+
+<div class="wrap">
+
+  <h2>Throughput anchors</h2>
+  <table>
+    <tr><td>Seconds in a day</td><td>86,400 ≈ <strong>~100,000</strong></td></tr>
+    <tr><td>1 M / day</td><td>≈ <strong>12 QPS</strong> average</td></tr>
+    <tr><td>Peak multiplier</td><td><strong>×2 – ×10</strong> of average</td></tr>
+    <tr><td>SQL node</td><td>~10 K writes/s · ~tens-of-K reads/s</td></tr>
+    <tr><td>Redis</td><td>~100 K ops/s</td></tr>
+  </table>
+
+  <h2>Storage anchors (powers of two)</h2>
+  <table>
+    <tr><td>2¹⁰</td><td>KB</td><td>2⁴⁰</td><td>TB</td></tr>
+    <tr><td>2²⁰</td><td>MB</td><td>2⁵⁰</td><td>PB</td></tr>
+    <tr><td>2³⁰</td><td>GB</td><td>char</td><td>1 byte</td></tr>
+  </table>
+  <p>Row of metadata ≈ ~100 B – 1 KB · UUID ≈ 16 B.</p>
+
+  <h2>Latency ladder</h2>
+  <table>
+    <tr><td>L1 cache</td><td>~1 ns</td></tr>
+    <tr><td>RAM</td><td>~100 ns</td></tr>
+    <tr><td>SSD read</td><td>~100 µs</td></tr>
+    <tr><td>Datacenter round trip</td><td>~0.5 ms</td></tr>
+    <tr><td>Disk seek</td><td>~10 ms</td></tr>
+    <tr><td>Cross-continent round trip</td><td>~150 ms</td></tr>
+  </table>
+  <p class="note">RAM ≈ <strong>100×</strong> SSD ≈ <strong>100,000×</strong> a network hop.</p>
+
+  <h2>The recipe</h2>
+  <div class="key">QPS      = daily_ops / 100,000        (peak = ×2–10)</div>
+  <div class="key">Storage  = items/day × size × retention_days × replication</div>
+  <div class="key">Bandwidth= QPS × payload_size</div>
+  <div class="key">Decision = compare to anchors → one node, or scale out?</div>
+
+  <p class="note"><strong>Estimation’s job</strong> = answer “one node or many?” → whether you need replicas, sharding, or a queue at all.</p>
+
+  <p class="cite">Sources: <a href="https://bytebytego.com/courses/system-design-interview/back-of-the-envelope-estimation">ByteByteGo</a>; latency via <a href="https://colin-scott.github.io/personal_website/research/interactive_latency.html">Colin Scott</a>.</p>
+
+  <p><a href="../lessons/0007-estimation.html">← Back to Lesson 7</a></p>
+
+</div>
+</body>
+</html>

@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Reference · Multi-Region &amp; Consistency</title>
+<link rel="stylesheet" href="../assets/styles.css">
+<style> body { font-size: 17px; } .key { font-family: ui-monospace, Menlo, monospace; font-size: 0.82rem; background: var(--code-bg); padding: 0.5rem 0.7rem; border-radius: 4px; margin: 0.3rem 0; } </style>
+</head>
+<body>
+
+<header class="masthead">
+  <p class="eyebrow">Reference · Quick sheet</p>
+  <h1>Multi-Region &amp; Consistency</h1>
+  <p class="subtitle">Global reach costs you consistency. Choose what to trade, on purpose.</p>
+</header>
+
+<div class="wrap">
+
+  <p class="note">Go multi-region for <strong>latency</strong> (serve nearby) + <strong>resilience</strong> (survive a region). Cost: data lives ~150 ms apart ⇒ the consistency-vs-latency trade is unavoidable.</p>
+
+  <h2>Topologies</h2>
+  <table>
+    <tr><th>Topology</th><th>Multi-region</th></tr>
+    <tr><td>Single-leader</td><td>one write region; others read replicas. Writes cross-region (slow); write SPOF.</td></tr>
+    <tr><td>Multi-leader</td><td>leader per region → fast local writes; async cross-region ⇒ conflicts.</td></tr>
+    <tr><td>Leaderless (Dynamo/Cassandra)</td><td>any replica reads/writes; tune with quorums.</td></tr>
+  </table>
+
+  <h2>Quorum</h2>
+  <div class="key">N replicas · write W · read R · if  R + W > N  ⇒ strong (sets overlap)</div>
+  <p>e.g. N=3, W=2, R=2 → strong. Lower R/W → faster, staler.</p>
+
+  <h2>Conflict resolution</h2>
+  <ul>
+    <li><strong>Last-write-wins</strong> — simple, can drop data.</li>
+    <li><strong>Version vectors</strong> — track causality.</li>
+    <li><strong>Read repair / anti-entropy</strong> — heal divergence in background.</li>
+    <li><strong>CRDTs</strong> — data types that auto-merge.</li>
+  </ul>
+
+  <h2>CAP &amp; PACELC</h2>
+  <ul>
+    <li><strong>CAP</strong>: during a Partition → choose Consistency or Availability.</li>
+    <li><strong>PACELC</strong>: if Partition → A/C; <strong>Else → Latency vs Consistency</strong> (the everyday multi-region trade).</li>
+  </ul>
+
+  <p class="note"><strong>Default sentence:</strong> availability + eventual consistency across regions (ack locally, replicate async); strong consistency within a region; pay cross-region sync only where truly needed.</p>
+
+  <p class="cite">Sources: Kleppmann <em>DDIA</em> ch.5 &amp; 9; <a href="https://blog.bytebytego.com/p/how-to-choose-a-replication-strategy">ByteByteGo</a>; <a href="https://arpitbhayani.me/blogs/leaderless-replication/">Arpit Bhayani</a>.</p>
+
+  <p><a href="../lessons/0009-multi-region.html">← Back to Lesson 9</a> · <a href="replication.html">Replication</a></p>
+
+</div>
+</body>
+</html>

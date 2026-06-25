@@ -1,0 +1,354 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lesson 4 · Case Study — Design a URL Shortener</title>
+<link rel="stylesheet" href="../assets/styles.css">
+</head>
+<body>
+
+<header class="masthead">
+  <p class="eyebrow">Lesson 4 · Case Study · Systems Design for Interviews</p>
+  <h1>Design a URL Shortener</h1>
+  <p class="subtitle">Your first end-to-end design — and how the estimates decide the architecture.</p>
+</header>
+
+<main class="wrap">
+
+  <div class="mission">
+    <span class="label">Why this, now</span>
+    “Design TinyURL / Bitly” is one of the most-asked interview prompts, and it’s the cleanest stage to <em>perform</em> everything so far: it’s <strong>read-heavy</strong> (so <a href="0002-caching.html">caching</a> + <a href="0003-replication.html">replicas</a>), it needs <strong>unique keys</strong> (the real crux), and it must be <strong>highly available</strong>. The interview move: drive a structure, and <strong>let the numbers size the system</strong>.
+  </div>
+
+  <div class="win">
+    <span class="label">Your win today</span>
+    You can walk an interviewer through the whole design in order — <strong>requirements → estimate → key generation → API &amp; data → architecture diagram → the 301/302 redirect</strong> — and, crucially, <strong>right-size</strong> it to the traffic instead of cargo-culting a web-scale design.
+  </div>
+
+  <h2>Step 1 · Pin the requirements <small>(≈3 min — never skip)</small></h2>
+  <table>
+    <tr><th>Functional</th><th>Non-functional</th></tr>
+    <tr>
+      <td>
+        <ul>
+          <li>Shorten a long URL → short URL.</li>
+          <li>Redirect short URL → original, fast.</li>
+          <li>Keys are <strong>unique</strong> &amp; collision-free.</li>
+          <li><small>Stretch: custom alias, expiry, click analytics.</small></li>
+        </ul>
+      </td>
+      <td>
+        <ul>
+          <li><strong>High availability</strong> — redirects must not go down.</li>
+          <li><strong>Reliable storage</strong> — a mapping must never be lost.</li>
+          <li><strong>Low latency</strong> redirects (on the user’s critical path).</li>
+          <li><strong>Read-heavy</strong> — more redirects than creates.</li>
+          <li>Reachable from <strong>any browser / device</strong>.</li>
+        </ul>
+      </td>
+    </tr>
+  </table>
+
+  <h2>Step 2 · Back-of-envelope <small>(these numbers decide everything)</small></h2>
+  <p>Given load: <strong>1,000 reads/min</strong> (×5 at peak) and <strong>100 writes/min</strong> (×2 at peak). Always convert to per-second — interviewers reason in rps:</p>
+  <table>
+    <tr><th></th><th>Average</th><th>Peak</th></tr>
+    <tr><td><strong>Reads</strong></td><td>1,000 / min ≈ <strong>17 rps</strong></td><td>×5 ≈ <strong>83 rps</strong></td></tr>
+    <tr><td><strong>Writes</strong></td><td>100 / min ≈ <strong>1.7 rps</strong></td><td>×2 ≈ <strong>3.3 rps</strong></td></tr>
+  </table>
+  <ul>
+    <li><strong>Ratio ≈ 10:1</strong> reads:writes — read-heavy, but modest in absolute terms.</li>
+    <li><strong>Storage:</strong> 100/min → ~144K/day → ~<strong>263M URLs / 5 yrs</strong> × ~500 B ≈ <strong>~130 GB</strong>. Fits comfortably on one node.</li>
+    <li><strong>Key length:</strong> 263M keys ≪ base62⁶ (56.8B), so <strong>6–7 characters</strong> is ample. <span class="cite">(<a href="https://www.hellointerview.com/learn/system-design/problem-breakdowns/bitly">Hello Interview</a>)</span></li>
+  </ul>
+
+  <div class="win" style="border-top-color:#1f6f54">
+    <span class="label" style="color:#1f6f54">What these numbers mean — right-size it</span>
+    ~83 reads/s and ~3.3 writes/s are <strong>trivial</strong> for a single modern database. So the senior move is to <strong>not</strong> reach for sharding or a key-generation fleet. Provision for <em>availability</em> (the stated non-functional), not for imaginary scale. Add each heavy component only when a real number crosses a threshold — <a href="0001-scaling-ladder.html">a rung at a time</a>. Over-building for traffic you don’t have is a classic interview red flag.
+  </div>
+
+  <h2>Step 3 · The crux — generating unique keys</h2>
+  <p>Everything else is plumbing; <strong>this</strong> is what the interview is really testing. Show you know the tradeoffs, then pick the simplest thing that fits the load.</p>
+  <table>
+    <tr><th>Approach</th><th>How</th><th>Verdict</th></tr>
+    <tr>
+      <td><strong>Hash the URL</strong></td>
+      <td>MD5/SHA the long URL, base62-encode, take first 7 chars.</td>
+      <td class="write-cell">✗ Two URLs can collide → must check &amp; retry. Tempting one-liner, wrong for a public service.</td>
+    </tr>
+    <tr>
+      <td><strong>Counter + base62</strong></td>
+      <td>A global atomic counter (e.g. Redis <code>INCR</code>); base62-encode the number.</td>
+      <td class="read-cell">✓ No collisions, short keys, dead simple. At ~3 writes/s a single counter is nowhere near stressed.</td>
+    </tr>
+    <tr>
+      <td><strong>Key-Gen Service (KGS)</strong></td>
+      <td>A service pre-generates unique base62 keys offline; hands one out per request.</td>
+      <td>✓ Zero collisions, but it’s extra machinery — justified only at high write rates / multi-region writes.</td>
+    </tr>
+  </table>
+  <p class="note"><strong>base62, not base64:</strong> base64 adds <code>+</code> and <code>/</code> — a slash is a path separator and <code>+</code> can mean “space” in URLs. base62 (<code>a–z A–Z 0–9</code>) is URL-safe. <strong>Pick (for this load):</strong> a single atomic counter (<code>Redis INCR</code>) → base62. No KGS, no ID ranges yet — you’d add those only if writes grew ~1,000×. Say that out loud.</p>
+
+  <h2>Step 4 · API &amp; data model</h2>
+  <ul>
+    <li><code>POST /api/v1/shorten</code> &nbsp;<code>{ longUrl }</code> → <code>{ shortUrl }</code> &nbsp;<small>(write path)</small></li>
+    <li><code>GET /{key}</code> → <strong>HTTP 301/302</strong> to the long URL &nbsp;<small>(read/redirect path)</small></li>
+  </ul>
+  <p>The data is a <strong>key→value mapping</strong>, no joins, one dominant access pattern (look up by key). A <strong>key-value store</strong> (DynamoDB / Cassandra) — or even a single indexed SQL table — fits. At ~130 GB it lives on <strong>one node, no sharding</strong>; keep a <strong>replica for HA</strong>. The short key is the natural partition key <em>when</em> you outgrow one node.</p>
+  <table>
+    <tr><th>Field</th><th>Notes</th></tr>
+    <tr><td><code>short_key</code></td><td><strong>Primary / partition key.</strong> 6–7-char base62. Partition-ready for later.</td></tr>
+    <tr><td><code>long_url</code></td><td>The original destination.</td></tr>
+    <tr><td><code>created_at</code> / <code>user_id</code> / <code>expires_at</code></td><td>Metadata, optional features.</td></tr>
+  </table>
+
+  <h2>Step 5 · The architecture <small>(right-sized to ~83 / ~3.3 rps)</small></h2>
+  <figure>
+    <svg viewBox="0 0 900 510" role="img" aria-label="Right-sized URL shortener: a browser loads the SPA from a CDN and calls an API gateway / load balancer, which routes ~3.3 writes/s to a Shorten Service (which gets keys from a Redis counter and writes a single replicated database) and ~83 reads/s to a Redirect Service (which reads a Redis cache, falling back to a replica). Analytics is an optional async queue. No sharding, no key-gen fleet.">
+      <defs>
+        <marker id="ah" markerWidth="9" markerHeight="9" refX="7.5" refY="4" orient="auto">
+          <path d="M0,0 L9,4 L0,8 z" fill="#666"></path>
+        </marker>
+        <style>
+          .b { rx: 6; ry: 6; stroke-width: 1.5; }
+          .neutral { fill: #eef0f5; stroke: #244a7a; }
+          .read    { fill: #e7f3ec; stroke: #1f6f54; }
+          .write   { fill: #f7e9e7; stroke: #9a2c1d; }
+          .lbl  { font-family: ui-monospace, Menlo, monospace; font-size: 12.5px; fill: #141414; text-anchor: middle; }
+          .lbl-sm { font-family: ui-monospace, Menlo, monospace; font-size: 10.5px; fill: #141414; text-anchor: middle; }
+          .sub { font-family: ui-monospace, Menlo, monospace; font-size: 9.5px; fill: #6b6b6b; text-anchor: middle; }
+          .edge { stroke-width: 1.7; fill: none; marker-end: url(#ah); }
+          .e-read  { stroke: #1f6f54; }
+          .e-write { stroke: #9a2c1d; }
+          .e-plain { stroke: #244a7a; }
+          .e-rep   { stroke: #888; stroke-dasharray: 5 3; }
+          .dash { stroke-dasharray: 5 3; }
+          .alabel { font-family: ui-monospace, Menlo, monospace; font-size: 10.5px; }
+          .load   { font-family: ui-monospace, Menlo, monospace; font-size: 10px; font-weight: 700; }
+        </style>
+      </defs>
+
+      <text class="sub" x="14" y="22" text-anchor="start">Right-sized for ~83 reads/s &amp; ~3.3 writes/s peak (10:1) — single replicated DB, counter keys. No sharding, no KGS fleet.</text>
+
+      <!-- Browser -->
+      <rect class="b neutral" x="16" y="226" width="120" height="90"></rect>
+      <text class="lbl-sm" x="76" y="262">Browser</text>
+      <text class="sub" x="76" y="280">any device</text>
+      <text class="sub" x="76" y="294">(SPA / REST)</text>
+
+      <!-- CDN -->
+      <rect class="b read" x="190" y="58" width="176" height="46"></rect>
+      <text class="lbl-sm" x="278" y="78">CDN — static UI</text>
+      <text class="sub" x="278" y="93">(+ edge cache)</text>
+
+      <!-- API GW / LB -->
+      <rect class="b neutral" x="200" y="228" width="150" height="86"></rect>
+      <text class="lbl-sm" x="275" y="262">API Gateway</text>
+      <text class="lbl-sm" x="275" y="279">/ Load Balancer</text>
+      <text class="sub" x="275" y="296">stateless · multi-AZ</text>
+
+      <!-- Counter / key gen -->
+      <rect class="b neutral" x="560" y="52" width="180" height="54"></rect>
+      <text class="lbl-sm" x="650" y="74">Counter → base62</text>
+      <text class="sub" x="650" y="90">(Redis INCR · atomic)</text>
+
+      <!-- Shorten Service -->
+      <rect class="b write" x="560" y="148" width="180" height="58"></rect>
+      <text class="lbl-sm" x="650" y="171">Shorten Service</text>
+      <text class="sub" x="650" y="188">×2 · HA (not load)</text>
+
+      <!-- Redirect Service -->
+      <rect class="b read" x="560" y="322" width="180" height="58"></rect>
+      <text class="lbl-sm" x="650" y="345">Redirect Service</text>
+      <text class="sub" x="650" y="362">×2 · ample headroom</text>
+
+      <!-- DB primary -->
+      <rect class="b neutral" x="772" y="148" width="120" height="50"></rect>
+      <text class="lbl-sm" x="832" y="169">DB · primary</text>
+      <text class="sub" x="832" y="184">single node ~130GB</text>
+
+      <!-- Replica -->
+      <rect class="b read" x="772" y="210" width="120" height="46"></rect>
+      <text class="lbl-sm" x="832" y="230">replica</text>
+      <text class="sub" x="832" y="245">HA / failover</text>
+
+      <!-- Cache -->
+      <rect class="b read" x="772" y="314" width="120" height="52"></rect>
+      <text class="lbl-sm" x="832" y="336">Cache (Redis)</text>
+      <text class="sub" x="832" y="351">hot keys · p99</text>
+
+      <!-- Queue (optional) -->
+      <rect class="b write dash" x="560" y="430" width="180" height="48" fill="#fbf1ef"></rect>
+      <text class="lbl-sm" x="650" y="451">Queue · optional</text>
+      <text class="sub" x="650" y="466">(only if analytics)</text>
+
+      <!-- Analytics -->
+      <rect class="b neutral" x="772" y="430" width="120" height="48"></rect>
+      <text class="lbl-sm" x="832" y="458">Analytics</text>
+
+      <!-- Edges -->
+      <path class="edge e-read dash" d="M136,242 L210,104"></path>
+      <text class="alabel" x="118" y="176" fill="#1f6f54">static</text>
+
+      <path class="edge e-plain" d="M136,270 L200,270"></path>
+      <text class="alabel" x="142" y="262" fill="#244a7a">HTTPS</text>
+
+      <path class="edge e-write" d="M350,254 L560,184"></path>
+      <text class="alabel" x="384" y="206" fill="#9a2c1d">POST /shorten</text>
+      <text class="load" x="392" y="222" fill="#9a2c1d">≈3.3 rps peak</text>
+
+      <path class="edge e-read" d="M350,292 L560,344"></path>
+      <text class="alabel" x="388" y="332" fill="#1f6f54">GET /{key}</text>
+      <text class="load" x="396" y="348" fill="#1f6f54">≈83 rps peak</text>
+
+      <text class="alabel" x="360" y="400" fill="#244a7a">↩ returns 301 / 302</text>
+
+      <path class="edge e-write" d="M650,148 L650,106"></path>
+      <text class="alabel" x="658" y="130" fill="#9a2c1d">get key</text>
+
+      <path class="edge e-write" d="M740,174 L772,173"></path>
+      <text class="alabel" x="712" y="150" fill="#9a2c1d">write</text>
+
+      <path class="edge e-read" d="M740,346 L772,342"></path>
+      <text class="alabel" x="744" y="336" fill="#1f6f54">1·lookup</text>
+
+      <path class="edge e-read dash" d="M740,332 L772,242"></path>
+      <text class="alabel" x="744" y="292" fill="#1f6f54">2·miss→DB</text>
+
+      <path class="edge e-rep" d="M832,198 L832,210"></path>
+
+      <path class="edge e-write dash" d="M650,380 L650,430"></path>
+      <text class="alabel" x="658" y="408" fill="#9a2c1d">click (optional)</text>
+
+      <path class="edge e-plain" d="M740,454 L772,454"></path>
+    </svg>
+    <figcaption>Two microservices split along the read/write seam (as required), but sized for HA — not throughput. One database with a replica; a counter, not a key-gen fleet. The dashed analytics path is optional.</figcaption>
+    <div class="legend">
+      <span><span class="dot" style="background:#9a2c1d"></span> write path</span>
+      <span><span class="dot" style="background:#1f6f54"></span> read path</span>
+      <span><span class="dot" style="background:#244a7a"></span> routing</span>
+      <span><span class="dot" style="background:#888"></span> async / replication</span>
+    </div>
+  </figure>
+
+  <p><strong>Write (shorten, ~3.3 rps):</strong> browser → API gateway → Shorten Service → increment the counter → base62 → write <code>{key, longUrl}</code> to the store → return the short URL.</p>
+  <p><strong>Read (redirect, ~83 rps):</strong> browser → API gateway → Redirect Service → check <strong>cache</strong> (hit ⇒ return) → on miss, read the <strong>replica</strong> and re-fill cache → respond <strong>301/302</strong> → optionally emit a click event to the <strong>queue</strong>.</p>
+
+  <h3>What the numbers let us cut — and the trigger to add it back</h3>
+  <table>
+    <tr><th>Deferred</th><th>Why it’s overkill now</th><th>Add it when…</th></tr>
+    <tr><td><strong>DB sharding</strong></td><td>~130 GB &amp; ~3 writes/s fit one node.</td><td>storage &gt; one node, or writes reach ~1,000s/s.</td></tr>
+    <tr><td><strong>Key-Gen fleet / ID ranges</strong></td><td>One Redis <code>INCR</code> handles ~3 writes/s in its sleep.</td><td>counter contention or multi-region writes appear.</td></tr>
+    <tr><td><strong>Many read replicas</strong></td><td>~83 reads/s is trivial; the cache absorbs hot keys.</td><td>reads approach a single DB’s ceiling (~1,000s/s).</td></tr>
+    <tr><td><strong>Async analytics queue</strong></td><td>Only needed if you track clicks (302).</td><td>click analytics becomes a requirement.</td></tr>
+  </table>
+
+  <h2>Step 6 · The redirect: 301 vs 302</h2>
+  <table>
+    <tr><th>301 — Permanent</th><th>302 — Temporary</th></tr>
+    <tr>
+      <td>Browser <strong>caches</strong> it; repeat visits skip your servers. <span class="read-cell">Less load</span> — but you <strong>lose analytics</strong> (you never see the repeat hit).</td>
+      <td>Every visit comes <strong>through your Redirect Service</strong>. <span class="read-cell">Full analytics</span> — at the cost of more traffic.</td>
+    </tr>
+  </table>
+  <p class="note">Interview answer: “<strong>302</strong> if click analytics matter (usually the case for a Bitly-like product); <strong>301</strong> if minimizing server load is the priority.” Naming the tradeoff is the point.</p>
+
+  <h2>How the diagram satisfies the non-functionals</h2>
+  <ul>
+    <li><strong>Unique keys</strong> → atomic counter + base62 (Step 3).</li>
+    <li><strong>Fast redirects</strong> → <a href="0002-caching.html">cache</a> serves the hot path from RAM; CDN can cache 301s at the edge.</li>
+    <li><strong>Reliable storage</strong> → durable store, <a href="0003-replication.html">replicated</a> across nodes/AZs; a mapping survives a node loss.</li>
+    <li><strong>High availability</strong> → <strong>stateless</strong> services (×2) behind a load balancer, multi-AZ, plus a DB replica — no single point of failure.</li>
+    <li><strong>Headroom</strong> → at 10:1 and ~83 rps, a cache + one replica + CDN leave enormous margin. The short key is partition-ready, so sharding / KGS are a <em>known next step</em>, not today’s work.</li>
+    <li><strong>Any device</strong> → responsive SPA over CDN + a plain HTTPS REST API.</li>
+  </ul>
+
+  <!-- ===================== QUIZ ===================== -->
+  <div class="quiz" data-quiz></div>
+  <script src="../assets/quiz.js"></script>
+  <script>
+    Quiz.render(document.currentScript.previousElementSibling, {
+      title: "Defend your design",
+      questions: [
+        {
+          prompt: "At ~3.3 writes/s and ~130 GB, why is database sharding the wrong call right now?",
+          options: [
+            { text: "One node handles this load with room", correct: true },
+            { text: "Sharding would corrupt the unique short keys", correct: false },
+            { text: "Key-value stores can never be sharded safely", correct: false },
+            { text: "Replication and sharding cannot coexist together", correct: false }
+          ],
+          explain: "A single modern DB does thousands of simple lookups/sec and holds far more than 130 GB. Sharding adds hot-spot and re-sharding pain for zero benefit here — add it only past one node's limits."
+        },
+        {
+          prompt: "For a public URL shortener, why is 'hash the long URL, take first 7 chars' a flawed key strategy?",
+          options: [
+            { text: "Different URLs can hash to the same key", correct: true },
+            { text: "Hashing is simply far too slow at scale", correct: false },
+            { text: "Hashes can never be encoded into base62", correct: false },
+            { text: "The hash output is always longer than input", correct: false }
+          ],
+          explain: "Truncated hashes collide: two distinct URLs can produce the same 7-char key, forcing collision checks and retries. A counter+base62 avoids this by construction."
+        },
+        {
+          prompt: "Why use base62 rather than base64 (which adds '+' and '/') for the short key?",
+          options: [
+            { text: "Its plus and slash characters break URL paths", correct: true },
+            { text: "Base62 keys are always much shorter than base64", correct: false },
+            { text: "Base64 cannot encode any of the digits", correct: false },
+            { text: "Base62 compresses the long URL data better", correct: false }
+          ],
+          explain: "'/' is a URL path separator and '+' can decode to a space, so base64's two extra characters aren't URL-safe. base62 (a–z, A–Z, 0–9) is."
+        },
+        {
+          prompt: "Given the 10:1 read-heavy ratio, which components do the heavy lifting for reads?",
+          options: [
+            { text: "A cache and a read replica, plus CDN", correct: true },
+            { text: "A message queue and analytics pipeline workers", correct: false },
+            { text: "Database sharding and a busy key-generation service", correct: false },
+            { text: "Synchronous replication and slow distributed transactions", correct: false }
+          ],
+          explain: "Reads are cured by copies: cache (RAM), a read replica, and a CDN at the edge — and at 83 rps that's huge headroom. Sharding/KGS are write-scaling tools; the queue is async analytics."
+        },
+        {
+          prompt: "Where should click-tracking for analytics happen?",
+          options: [
+            { text: "On an async queue, off the redirect path", correct: true },
+            { text: "Synchronously inside the redirect handler, before responding", correct: false },
+            { text: "Inside the browser itself, using only cookies", correct: false },
+            { text: "Within the key-generation service, during URL creation", correct: false }
+          ],
+          explain: "Never block a redirect on writing a click record. Emit the event to a queue and let an analytics service consume it asynchronously (only needed if you track clicks at all)."
+        }
+      ]
+    });
+  </script>
+
+  <h2>Read this next (primary source)</h2>
+  <p>
+    Two excellent, interview-shaped walkthroughs of this exact problem:
+    <strong>Alex Xu, <em>System Design Interview</em> Vol. 1, Ch. 8</strong> (<a href="https://bytebytego.com/courses/system-design-interview/design-a-url-shortener">ByteByteGo</a>),
+    and <strong>Hello Interview — “Design a URL Shortener Like Bitly”</strong> (<a href="https://www.hellointerview.com/learn/system-design/problem-breakdowns/bitly">read it →</a>). Note how each picks a key-generation strategy and right-sizes to its stated load.
+  </p>
+
+  <div class="ask">
+    <span class="label">I’m your teacher — ask me.</span>
+    Want me to <strong>play interviewer</strong> and push — “your traffic 100×’s overnight; what changes first?”, “the counter node dies — now what?”, “walk me through a cache miss”? Or extend to custom aliases, expiry, or rate-limiting? Ask and we’ll go deeper on any box.
+  </div>
+
+</main>
+
+<footer class="lesson-foot wrap">
+  <div class="foot-links">
+    <a href="../reference/url-shortener.html">📄 Reference: URL Shortener Design</a>
+    <a href="../reference/caching-patterns.html">📄 Caching</a>
+    <a href="../reference/replication.html">📄 Replication</a>
+    <a href="0003-replication.html">← Lesson 3</a>
+    <a href="https://www.hellointerview.com/learn/system-design/problem-breakdowns/bitly">↗ Primary source</a>
+  </div>
+  <p class="cite">Up next: <strong>Sharding deep-dive</strong> (the write-scaling move you just chose <em>not</em> to need yet — learn exactly when you would) — or a <strong>back-of-envelope estimation</strong> drill. Sources: Alex Xu ch. 8, Hello Interview (Bitly), ByteByteGo.</p>
+</footer>
+
+</body>
+</html>

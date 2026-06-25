@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Systems Design for Interviews — Course Index</title>
+<link rel="stylesheet" href="assets/styles.css">
+<style>
+  .lessons { list-style: none; padding: 0; margin: 1.5rem 0; }
+  .lessons li { border: 1px solid var(--rule); border-left: 3px solid var(--accent-2); border-radius: 4px; margin: 0.6rem 0; padding: 0.7rem 1rem; }
+  .lessons a.title { font-weight: 600; font-size: 1.05rem; border: none; }
+  .lessons .desc { display: block; color: var(--muted); font-size: 0.9rem; margin-top: 0.15rem; }
+  .lessons .ref { font-size: 0.82rem; }
+  .grp { font-family: ui-monospace, monospace; font-size: 0.7rem; letter-spacing: 0.12em; text-transform: uppercase; color: var(--accent); margin: 1.8rem 0 0.2rem; }
+  .meta-links { display: flex; flex-wrap: wrap; gap: 1rem; font-size: 0.92rem; margin: 1rem 0 0; }
+</style>
+</head>
+<body>
+
+<header class="masthead">
+  <p class="eyebrow">Course · 10 lessons</p>
+  <h1>Systems Design for Interviews</h1>
+  <p class="subtitle">From one server to millions of users — read-heavy, write-heavy, and global.</p>
+</header>
+
+<main class="wrap">
+
+  <div class="mission">
+    <span class="label">The mission</span>
+    Pass systems design interviews: drive a 45-minute design from “one server” to “millions of users,” reasoning out loud about tradeoffs. Each lesson is a tight win with a diagram, a recall quiz, and a printable reference. <a href="MISSION.md">Full mission →</a>
+  </div>
+
+  <p class="grp">Foundations</p>
+  <ul class="lessons">
+    <li><a class="title" href="lessons/0001-scaling-ladder.html">1 · The Scaling Ladder</a>
+      <span class="desc">One server → millions, one bottleneck at a time. Reads = copies; writes = splits.</span>
+      <span class="ref">📄 <a href="reference/scaling-ladder.html">reference</a></span></li>
+  </ul>
+
+  <p class="grp">Scaling reads</p>
+  <ul class="lessons">
+    <li><a class="title" href="lessons/0002-caching.html">2 · Caching</a>
+      <span class="desc">Cache-aside &amp; friends, TTL, invalidation vs eviction, the stampede.</span>
+      <span class="ref">📄 <a href="reference/caching-patterns.html">reference</a></span></li>
+    <li><a class="title" href="lessons/0003-replication.html">3 · Replication</a>
+      <span class="desc">Single-leader, sync/async, the three lag anomalies, failover.</span>
+      <span class="ref">📄 <a href="reference/replication.html">reference</a></span></li>
+  </ul>
+
+  <p class="grp">First worked design</p>
+  <ul class="lessons">
+    <li><a class="title" href="lessons/0004-url-shortener.html">4 · Case Study — URL Shortener</a>
+      <span class="desc">Requirements → estimate → keys → API → diagram → 301/302. Right-sized to real numbers.</span>
+      <span class="ref">📄 <a href="reference/url-shortener.html">reference</a></span></li>
+    <li><a class="title" href="lessons/0005-hashing-encoding-random.html">5 · Hashing vs Encoding vs Random</a>
+      <span class="desc">Three different operations — generate vs encode. Clears a common confusion.</span>
+      <span class="ref">📄 <a href="reference/hashing-encoding-random.html">reference</a></span></li>
+  </ul>
+
+  <p class="grp">Scaling writes</p>
+  <ul class="lessons">
+    <li><a class="title" href="lessons/0006-sharding.html">6 · Sharding &amp; Consistent Hashing</a>
+      <span class="desc">Range vs hash, hot spots, the hash%N trap, the ring + virtual nodes.</span>
+      <span class="ref">📄 <a href="reference/sharding.html">reference</a></span></li>
+    <li><a class="title" href="lessons/0008-async-queues.html">8 · Async &amp; Message Queues</a>
+      <span class="desc">Decoupling, delivery guarantees, idempotency, back-pressure, Kafka vs SQS.</span>
+      <span class="ref">📄 <a href="reference/async-queues.html">reference</a></span></li>
+  </ul>
+
+  <p class="grp">Judgement &amp; scale</p>
+  <ul class="lessons">
+    <li><a class="title" href="lessons/0007-estimation.html">7 · Back-of-the-Envelope Estimation</a>
+      <span class="desc">The anchors and the recipe. One node, or scale out?</span>
+      <span class="ref">📄 <a href="reference/estimation.html">reference</a></span></li>
+    <li><a class="title" href="lessons/0009-multi-region.html">9 · Multi-Region &amp; Consistency</a>
+      <span class="desc">Topologies, quorums (R+W&gt;N), conflict resolution, CAP / PACELC.</span>
+      <span class="ref">📄 <a href="reference/multi-region.html">reference</a></span></li>
+  </ul>
+
+  <p class="grp">Capstone</p>
+  <ul class="lessons">
+    <li><a class="title" href="lessons/0010-delivery-framework.html">10 · The Delivery Framework</a>
+      <span class="desc">How to run the 45 minutes. Requirements drive every tool you reach for.</span>
+      <span class="ref">📄 <a href="reference/delivery-framework.html">reference</a></span></li>
+  </ul>
+
+  <p class="grp">Workspace</p>
+  <div class="meta-links">
+    <a href="GLOSSARY.md">📕 Glossary</a>
+    <a href="RESOURCES.md">📚 Resources</a>
+    <a href="MISSION.md">🎯 Mission</a>
+  </div>
+
+  <div class="ask">
+    <span class="label">Next phase: reps.</span>
+    The knowledge is complete. Ask your teacher to run a <strong>timed mock interview</strong> against Lesson 10’s framework, or to work a new case study (news feed, chat, rate limiter). Spaced quizzes + spoken reps are what make it stick.
+  </div>
+
+</main>
+
+<footer class="lesson-foot wrap">
+  <p class="cite">Built lesson by lesson, grounded in Alex Xu (ByteByteGo), Kleppmann (DDIA), Hello Interview, and the System Design Primer. Lessons 1–10.</p>
+</footer>
+
+</body>
+</html>

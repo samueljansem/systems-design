@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Reference · The Scaling Ladder</title>
+<link rel="stylesheet" href="../assets/styles.css">
+<style>
+  /* compact, dense reference layout — overrides for quick scanning */
+  body { font-size: 17px; }
+  .ref-grid { display: grid; grid-template-columns: 1fr; gap: 0; }
+  .toolkit { display: grid; grid-template-columns: 1fr 1fr; gap: 1.2rem; margin: 1rem 0; }
+  .toolkit .col { border: 1px solid var(--rule); border-radius: 4px; padding: 0.8rem 1rem; }
+  .toolkit h3 { margin-top: 0; }
+  .toolkit.read .col:first-child { border-top: 3px solid var(--read); }
+  .toolkit.read .col:last-child  { border-top: 3px solid var(--write); }
+  @media (max-width: 540px){ .toolkit { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+
+<header class="masthead">
+  <p class="eyebrow">Reference · Quick sheet</p>
+  <h1>The Scaling Ladder</h1>
+  <p class="subtitle">One server → millions of users. Each rung fixes the bottleneck the rung below it created.</p>
+</header>
+
+<div class="wrap">
+
+  <p class="note">Print me. This is the skeleton of any "scale to millions" answer — climb it out loud, naming the bottleneck before each fix. Tags: <span class="rung-tag tag-read">read</span> helps reads · <span class="rung-tag tag-write">write</span> helps writes · <span class="rung-tag tag-both">both</span> helps both.</p>
+
+  <h2>The rungs</h2>
+  <ol class="ladder">
+    <li>
+      <span class="rung-name">Single server</span><span class="rung-tag tag-both">both</span>
+      <span class="bottleneck">Web app + DB on one box. Bottleneck: one machine = one point of failure, finite CPU/RAM.</span>
+    </li>
+    <li>
+      <span class="rung-name">Split the data tier</span><span class="rung-tag tag-both">both</span>
+      <span class="bottleneck">Move the database onto its own server. Web and data now scale independently.</span>
+    </li>
+    <li>
+      <span class="rung-name">Load balancer + many web servers</span><span class="rung-tag tag-both">both</span>
+      <span class="bottleneck">Bottleneck: web tier is the limit / SPOF. Fix: N stateless web servers behind a load balancer. Add/remove servers freely; one failing is invisible.</span>
+    </li>
+    <li>
+      <span class="rung-name">Database replication</span><span class="rung-tag tag-read">read</span>
+      <span class="bottleneck">Bottleneck: DB reads dominate. Fix: one primary takes writes, replicas serve reads. Replicas also give redundancy/failover.</span>
+    </li>
+    <li>
+      <span class="rung-name">Cache</span><span class="rung-tag tag-read">read</span>
+      <span class="bottleneck">Bottleneck: repeated expensive reads hit the DB. Fix: in-memory cache (e.g. Redis) in front of the DB. Cache-aside is the default pattern.</span>
+    </li>
+    <li>
+      <span class="rung-name">CDN</span><span class="rung-tag tag-read">read</span>
+      <span class="bottleneck">Bottleneck: static assets + global latency. Fix: serve images/JS/CSS/video from edge servers near the user.</span>
+    </li>
+    <li>
+      <span class="rung-name">Stateless web tier + shared session store</span><span class="rung-tag tag-both">both</span>
+      <span class="bottleneck">Bottleneck: sessions pinned to a server block free scaling. Fix: push session state to a shared store (Redis/DB) so any server serves any request. Prerequisite for true horizontal scale.</span>
+    </li>
+    <li>
+      <span class="rung-name">Multiple data centers</span><span class="rung-tag tag-both">both</span>
+      <span class="bottleneck">Bottleneck: single-region latency + regional outages. Fix: geo-route users to the nearest DC; replicate data across DCs. Introduces hard consistency questions.</span>
+    </li>
+    <li>
+      <span class="rung-name">Message queue (async)</span><span class="rung-tag tag-write">write</span>
+      <span class="bottleneck">Bottleneck: slow/spiky writes block requests. Fix: enqueue work; workers process asynchronously. Decouples producers from consumers, absorbs spikes.</span>
+    </li>
+    <li>
+      <span class="rung-name">Database sharding</span><span class="rung-tag tag-write">write</span>
+      <span class="bottleneck">Bottleneck: write/storage volume exceeds one primary. Fix: partition data across nodes by a shard key. The big write-scaling move — and the hardest (hot spots, re-sharding, cross-shard joins).</span>
+    </li>
+  </ol>
+
+  <h2>Vertical vs horizontal scaling</h2>
+  <table>
+    <tr><th>Vertical (scale up)</th><th>Horizontal (scale out)</th></tr>
+    <tr>
+      <td>Bigger machine: more CPU/RAM. Simple, no code change.</td>
+      <td>More machines sharing load. The path to "millions."</td>
+    </tr>
+    <tr>
+      <td>Hard ceiling; still a single point of failure.</td>
+      <td>No hard ceiling; redundant — but needs statelessness + a load balancer.</td>
+    </tr>
+  </table>
+
+  <h2>Read-heavy vs write-heavy toolkits</h2>
+  <div class="toolkit read">
+    <div class="col">
+      <h3 class="read-cell">Scale READS</h3>
+      <ul>
+        <li>Read <strong>replicas</strong></li>
+        <li><strong>Cache</strong> (cache-aside / write-through)</li>
+        <li><strong>CDN</strong> for static + edge content</li>
+        <li>Denormalize / precompute (fan-out on write)</li>
+      </ul>
+      <p class="cite">Tradeoff: staleness. Replicas lag; caches go stale.</p>
+    </div>
+    <div class="col">
+      <h3 class="write-cell">Scale WRITES</h3>
+      <ul>
+        <li><strong>Sharding</strong> / partitioning by key</li>
+        <li><strong>Message queues</strong> / write buffering</li>
+        <li>LSM-tree stores (Cassandra) over B-trees</li>
+        <li>Batch + async; relax durability where safe</li>
+      </ul>
+      <p class="cite">Tradeoff: complexity. Hot spots, re-sharding, no easy joins.</p>
+    </div>
+  </div>
+
+  <p class="note"><strong>One-line memory hook:</strong> <em>reads</em> are cured by <em>copies</em> (replicas, caches, CDNs); <em>writes</em> are cured by <em>splits</em> (shards, queues).</p>
+
+  <p class="cite">Sources: Alex Xu, <em>System Design Interview Vol. 1</em>, Ch. 1 (<a href="https://bytebytego.com/courses/system-design-interview/scale-from-zero-to-millions-of-users">ByteByteGo</a>); Kleppmann, <em>Designing Data-Intensive Applications</em>, chs. 5–6 (<a href="https://www.oreilly.com/library/view/designing-data-intensive-applications/9781491903063/">O'Reilly</a>); <a href="https://github.com/donnemartin/system-design-primer">System Design Primer</a>.</p>
+
+  <p><a href="../lessons/0001-scaling-ladder.html">← Back to Lesson 1</a></p>
+
+</div>
+</body>
+</html>

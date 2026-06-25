@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Reference · Hashing / Encoding / Random</title>
+<link rel="stylesheet" href="../assets/styles.css">
+<style>
+  body { font-size: 17px; }
+  .key { font-family: ui-monospace, Menlo, monospace; font-size: 0.82rem; background: var(--code-bg); padding: 0.5rem 0.7rem; border-radius: 4px; margin: 0.3rem 0; }
+</style>
+</head>
+<body>
+
+<header class="masthead">
+  <p class="eyebrow">Reference · Quick sheet</p>
+  <h1>Hashing · Encoding · Random</h1>
+  <p class="subtitle">Three operations people conflate. Two different jobs in a short URL.</p>
+</header>
+
+<div class="wrap">
+
+  <p class="note"><strong>The reframe:</strong> a short key needs <strong>(1) generate</strong> something unique, then <strong>(2) encode</strong> it short &amp; URL-safe. Counter / hash / random are <em>generators</em>; base62 is the <em>encoder</em>. Don’t collapse the two jobs.</p>
+
+  <h2>Side by side</h2>
+  <table>
+    <tr><th></th><th>Encoding</th><th>Hashing</th><th>Random</th></tr>
+    <tr><td><strong>Purpose</strong></td><td>change form, keep info</td><td>fingerprint / integrity</td><td>unpredictable value</td></tr>
+    <tr><td><strong>Reversible?</strong></td><td class="read-cell">Yes (decode)</td><td>No (one-way)</td><td>No (no input)</td></tr>
+    <tr><td><strong>Deterministic?</strong></td><td>Yes</td><td>Yes (same in → same out)</td><td class="write-cell">No</td></tr>
+    <tr><td><strong>Needs a key?</strong></td><td>No</td><td>No</td><td>No</td></tr>
+    <tr><td><strong>Creates uniqueness?</strong></td><td>No — inherits it</td><td>No — can collide</td><td>Probabilistic (check + retry)</td></tr>
+    <tr><td><strong>Examples</strong></td><td>base62, hex, base64</td><td>SHA-256, MD5</td><td>secure RNG</td></tr>
+  </table>
+  <p class="note"><strong>Encryption</strong> = reversible <em>with a secret key</em> (encoding needs no key). Purpose: confidentiality, not shortening.</p>
+
+  <h2>In a URL shortener</h2>
+  <div class="key">counter → 10000001 → base62 → "FXsk7"     // generate (counter) + encode (base62)</div>
+  <p>Uniqueness comes from the <strong>counter</strong>; base62 only makes it short. Encoding the long URL itself can’t shorten it (encoding preserves information). So encode a compact <strong>number</strong>.</p>
+
+  <h2>Choosing the generator</h2>
+  <table>
+    <tr><th>Generator</th><th>Win</th><th>Watch out</th></tr>
+    <tr><td class="read-cell">Counter + base62</td><td>Simple, zero collisions.</td><td>Sequential → guessable / enumerable.</td></tr>
+    <tr><td>Random + base62</td><td>Unguessable, no counter bottleneck.</td><td>Tiny collision risk → check &amp; retry.</td></tr>
+    <tr><td>Hash + base62</td><td>Dedups identical URLs.</td><td>Different URLs can collide → retry.</td></tr>
+  </table>
+  <p class="note">Want sequential <em>and</em> unguessable? <strong>Encrypt the counter</strong> (Feistel cipher) before base62 — scrambles order, keeps uniqueness, encoder unchanged.</p>
+
+  <p class="cite">Sources: <a href="https://danielmiessler.com/blog/encoding-encryption-hashing-obfuscation">Daniel Miessler</a>; <a href="https://www.geeksforgeeks.org/dsa/encryption-encoding-hashing/">GeeksforGeeks</a>; <a href="https://www.designgurus.io/answers/detail/guide-to-designing-a-url-shortener">DesignGuru</a>.</p>
+
+  <p><a href="../lessons/0005-hashing-encoding-random.html">← Back to Lesson 5</a> · <a href="url-shortener.html">URL Shortener sheet</a></p>
+
+</div>
+</body>
+</html>
